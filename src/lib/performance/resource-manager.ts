@@ -123,3 +123,39 @@ export function appWorkingSetKB(args: {
     hostRendererPrivateBytes: null,
   });
 }
+
+interface TaskMemory {
+  workspaceId: string;
+  taskId: string;
+  taskTitle?: string;
+  attributed: number;
+  shared: number;
+}
+
+// Shared RSS describes the same process in each owner's row. Never add
+// those rows to calculate the app total.
+export function taskMemoryRows(processes: readonly ResourceProcess[], guestPids: ReadonlySet<number>) {
+  const rows = new Map<string, TaskMemory>();
+  for (const { pid, owners, rssBytes } of uniqueResourceProcesses(processes)) {
+    if (!owners?.length) continue;
+    const keys = new Set<string>();
+    let shared = guestPids.has(pid);
+    for (const { workspaceId, taskId, taskTitle } of owners) {
+      if (!taskId) {
+        shared = true;
+        continue;
+      }
+      const key = JSON.stringify([workspaceId, taskId]);
+      keys.add(key);
+      const row = rows.get(key);
+      if (!row) rows.set(key, { workspaceId, taskId, taskTitle, attributed: 0, shared: 0 });
+      else row.taskTitle ??= taskTitle;
+    }
+    for (const key of keys) {
+      const row = rows.get(key)!;
+      if (shared || keys.size > 1) row.shared += rssBytes;
+      else row.attributed += rssBytes;
+    }
+  }
+  return [...rows.values()].sort((a, b) => b.attributed - a.attributed || b.shared - a.shared);
+}

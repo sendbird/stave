@@ -23,3 +23,17 @@ test("unknown compaction start keeps the existing label", async ({ page }) => {
 await page.goto("/?stavePreview=context-progress&unknown");
 await expect(page.getByText("Compacting conversation context…", { exact: true })).toBeVisible();
 });
+
+for (const lang of ["en", "ko"]) {
+  test(`idle compaction fits the narrow meter and can be disarmed in ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 700 });
+    await page.goto(`/?stavePreview=context-progress&idle=1&width=360&lang=${lang}&theme=${lang === "ko" ? "dark" : "light"}`);
+    await page.getByRole("button", { name: /910,000/ }).click();
+    const schedule = page.getByRole("button", { name: /85%/ });
+    await page.evaluate(() => document.fonts.ready);
+    expect(await schedule.evaluate(el => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+    await schedule.click();
+    await page.getByRole("button", { name: /Cancel idle|예약 취소/ }).click();
+    await expect(schedule).toHaveAttribute("aria-pressed", "false");
+  });
+}

@@ -779,6 +779,7 @@ export interface AppState
     runtimeOverrides?: PromptDraftRuntimeOverrides;
     /** Keep the current composer text and attachments untouched. */
     preservePromptDraft?: boolean;
+    idleCompact?: { nativeId: string; isCurrent: () => boolean };
     fileContexts?: Array<{
       filePath: string;
       content: string;

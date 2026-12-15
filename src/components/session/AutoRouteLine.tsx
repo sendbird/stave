@@ -1,5 +1,6 @@
+import { useVisibleClock } from "./use-visible-clock";
 import { i18n, useTranslation } from "@/i18n";
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { ChevronDown, ChevronUp, Route, TriangleAlert } from "lucide-react";
 import { Button, Loader } from "@/components/ui";
 import { sx } from "@/components/aui/utils/stylex";
@@ -138,12 +139,7 @@ export const AutoRouteLine = memo(function AutoRouteLine(props: {
 
 /** Ticks only while this row is mounted; the transcript around it never rerenders. */
 function usePendingElapsedMs(startedAt: number) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 250);
-    return () => window.clearInterval(timer);
-  }, [startedAt]);
+  const now = useVisibleClock(startedAt, 250);
   return Math.max(0, now - startedAt);
 }
 

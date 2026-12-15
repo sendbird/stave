@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
   shouldShowResourceWorkspace,
+  taskMemoryRows,
   type ResourceProcess,
 } from "@/lib/performance/resource-manager";
 
@@ -65,4 +66,22 @@ test("does not treat a zero-RSS owner as a memory consumer", () => {
       lensWorkspaceIds: [],
     }),
   ).toBe(false);
+});
+
+test("task memory counts one PID once, with shared owners across workspaces and services", () => {
+  const a = { workspaceId: "one", taskId: "same", active: true };
+  const b = { workspaceId: "two", taskId: "same", active: false };
+  const base = { label: "provider", cpu: null, rssBytes: 10 };
+  const single = { ...base, pid: 1, owners: [a, a] };
+  const rows = taskMemoryRows([
+    single, single,
+    { ...base, pid: 2, owners: [a, b, b] },
+    { ...base, pid: 3, owners: [a, { workspaceId: "one", active: true }] },
+    { ...base, pid: 4, owners: [b] },
+    { ...base, pid: 5 },
+  ], new Set([4]));
+  expect(rows).toMatchObject([
+    { workspaceId: "one", attributed: 10, shared: 20 },
+    { workspaceId: "two", attributed: 0, shared: 20 },
+  ]);
 });

@@ -1,3 +1,4 @@
+import { draftTransfers } from "./draft-transfer-queue";
 import { i18n } from "@/i18n";
 import { type ClipboardEvent, type RefObject, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { toast } from "@/components/ui";
@@ -18,6 +19,7 @@ type ImageAttachment = Extract<Attachment, { kind: "image" }>;
 
 export function usePromptInputClipboardPaste(args: {
   attachmentScopeId?: string;
+  transferScope?: string;
   workspaceCwd?: string;
   onAttachmentsChange?: PromptInputProps["onAttachmentsChange"];
   onPasteFiles?: PromptInputProps["onPasteFiles"];
@@ -33,7 +35,13 @@ export function usePromptInputClipboardPaste(args: {
   // A different draft owns different queued reads and recovery callbacks.
   const queue = useMemo(createClipboardReadQueue, [args.attachmentScopeId, args.workspaceCwd]);
   useLayoutEffect(() => () => queue.cancel(), [queue]);
-  const pending = useSyncExternalStore(queue.subscribe, queue.isPending, queue.isPending);
+  // Inline text reads need the original editor. File and image transfers
+  // target the task store and can finish while its composer is unmounted.
+  const { transferScope } = args;
+  const transfers = useMemo(() => transferScope ? draftTransfers(transferScope) : queue, [queue, transferScope]);
+  const inlinePending = useSyncExternalStore(queue.subscribe, queue.isPending, queue.isPending);
+  const transferPending = useSyncExternalStore(transfers.subscribe, transfers.isPending, transfers.isPending);
+  const pending = inlinePending || transferPending;
 
   function captureInlineInsertion(replaceSelection = true) {
     const original = args.valueRef.current;
@@ -52,7 +60,7 @@ export function usePromptInputClipboardPaste(args: {
   }
 
   function blockWhileReading() {
-    if (!queue.isPending()) return false;
+    if (!queue.isPending() && !transfers.isPending()) return false;
     toast.info(i18n.t("composer:promptInput.submitCurrentMessage"));
     return true;
   }
@@ -64,7 +72,7 @@ export function usePromptInputClipboardPaste(args: {
     const hasFiles = Boolean(onPasteFiles && files.length > 0);
     if (!hasFiles && images.length === 0) return false;
 
-    void queue.enqueue(async () => {
+    void transfers.enqueue(async () => {
       const [newImages] = await Promise.all([
         Promise.all(images.map(async (file): Promise<ImageAttachment | null> => {
           try {

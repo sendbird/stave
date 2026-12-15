@@ -1,3 +1,4 @@
+import { useIdleCompact } from "./use-idle-compact";
 import { i18n, useTranslation } from "@/i18n";
 import { useCallback, useMemo, useState } from "react";
 import { useScopedTaskId } from "./task-scope-context";
@@ -122,6 +123,11 @@ export function ComposerContextDock() {
     [taskId, providerId, usageMessageId],
   );
 
+  const latest = messages.at(-1);
+  const canSchedule = providerId === "codex" && latest?.id === usageMessageId &&
+    latest?.role === "assistant" && !!latest.completedAt && !!latest.nativeProviderSessionId &&
+    (usage?.usedPercent ?? 0) >= 85 && !latest.parts.some(p => p.type === "system_event" && p.compactBoundary);
+  const idle = useIdleCompact(taskId, canSchedule ? latest : undefined, usage?.usedPercent ?? 0, isTurnActive || compactPending);
   if (!usage) {
     return null;
   }
@@ -134,6 +140,7 @@ export function ComposerContextDock() {
       providerId={providerId}
       loadBreakdown={loadBreakdown}
       usage={usage}
+      idleCompact={canSchedule && !isTurnActive ? idle : undefined}
       compactAvailable={compactAvailable}
       compactDisabled={isTurnActive}
       compactPending={compactPending}

@@ -1180,3 +1180,83 @@ test("conversation turn rail skips unchanged previews during streaming", async (
   expect(labels.changed).toBeGreaterThan(0);
   await expect(last).toHaveAttribute("aria-label", /Updated preview/);
 });
+
+test("a delayed paste returns to its original draft without moving text across tasks", async ({ page }) => {
+  await installChatScrollHarness(page);
+  await page.goto("/");
+  const editor = page.locator("[data-prompt-lexical-editor]:visible").first();
+  const switchTo = (name: string) => page.locator('[data-pane-tab-chip="task:task-' + name + '"]').first().click();
+  await editor.focus();
+  await page.keyboard.insertText("original");
+  await editor.evaluate((element) => {
+    const originalRead = FileReader.prototype.readAsDataURL;
+    FileReader.prototype.readAsDataURL = function (file) {
+      FileReader.prototype.readAsDataURL = originalRead;
+      document.addEventListener("finish-image", () => originalRead.call(this, file), { once: true });
+      document.body.dataset.readPending = "yes";
+    };
+    const data = new DataTransfer();
+    data.items.add(new File(["image"], "delayed.png", { type: "image/png" }));
+    element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator("body")).toHaveAttribute("data-read-pending", "yes");
+  await switchTo("beta");
+  await expect(editor).toHaveText("");
+  await editor.focus();
+  await page.keyboard.insertText("second");
+  await page.getByRole("button", { name: "Open workspace secondary" }).click();
+  await expect(page.getByTestId("conversation-scroll-task-gamma")).toBeVisible();
+  await page.evaluate(() => document.dispatchEvent(new Event("finish-image")));
+  await expect.poll(() => page.evaluate(async () => {
+    const path = "/src/store/app.store.ts";
+    const { useAppStore } = await import(path);
+    const state = useAppStore.getState();
+    const drafts = state.workspaceRuntimeCacheById["ws-main"]?.promptDraftByTask ?? {};
+    return ["task-alpha", "task-beta"].map(id => drafts[id]?.attachments.length ?? 0);
+  })).toEqual([1, 0]);
+  await page.getByRole("button", { name: "Open workspace Default" }).click();
+  await expect(editor).toHaveText("second");
+  await switchTo("alpha");
+  await expect(editor).toHaveText("original");
+});
+
+test("idle compaction only dispatches once for an opted-in idle native task", async ({ page }) => {
+  await installChatScrollHarness(page, { withThreadActionMetadata: true });
+  await page.goto("/");
+  await page.locator('[data-pane-tab-chip="task:task-beta"]').first().click();
+  await expect(page.getByTestId("conversation-scroll-task-beta")).toBeVisible();
+  await page.evaluate(async () => {
+    const path = "/src/store/app.store.ts";
+    const { useAppStore: store } = await import(path);
+    const s = store.getState();
+    const id = "task-beta";
+    const messages = s.messagesByTask[id].slice();
+    messages[messages.length - 1] = { ...messages.at(-1), providerId: "codex", role: "assistant",
+      nativeProviderSessionId: "test-session", completedAt: new Date().toISOString(),
+      usage: { inputTokens: 90000, outputTokens: 1000, contextUsedPercent: 91, contextWindowTokens: 100000, contextUsedTokens: 91000 } };
+    store.setState({
+      settings: { ...s.settings, autoRoutingEnabled: false, codexAccountProfileId: "system-default" },
+      providerSessionByTask: { ...s.providerSessionByTask, [id]: { codex: "test-session" } },
+      messagesByTask: { ...s.messagesByTask, [id]: messages },
+      sendUserMessage: async (input) => {
+        if (input.idleCompact?.isCurrent() && input.taskId === id && input.preservePromptDraft)
+          document.body.dataset.compacts = (document.body.dataset.compacts ?? "") + input.content;
+        return { status: "started" };
+      },
+    });
+  });
+  const trigger = page.getByRole("button", { name: /91,000/ });
+  await trigger.click();
+  const schedule = page.getByRole("button", { name: /Compact once/ });
+  await expect(schedule).toBeVisible();
+  await page.clock.install();
+  await schedule.click();
+  await page.clock.fastForward(12000);
+  await page.keyboard.press("Escape");
+  await page.clock.fastForward(5000);
+  await expect(page.locator("body")).not.toHaveAttribute("data-compacts");
+  await page.clock.fastForward(11000);
+  await expect(page.locator("body")).toHaveAttribute("data-compacts", "/compact");
+  await page.clock.fastForward(20000);
+  await expect(page.locator("body")).toHaveAttribute("data-compacts", "/compact");
+});

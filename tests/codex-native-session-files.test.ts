@@ -86,13 +86,17 @@ test("pending tabs share one scan per home and stop polling when closed", () => 
         sessionId, cwd: process.cwd(), startedAtMs, codexHome: homes[i === 12 ? 1 : 0],
       });
     }
+    // Opening many tabs must not synchronously walk history in the launch path.
+    expect(scan).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1);
+    expect(scan).toHaveBeenCalledTimes(2);
     for (const [i, home] of homes.entries()) {
       const root = path.join(home, "sessions");
       mkdirSync(root);
       writeFileSync(path.join(root, "session.jsonl"), header("home-" + i, startedAtMs));
     }
     scan.mockClear();
-    jest.advanceTimersByTime(500);
+    jest.advanceTimersByTime(499);
     expect(sessions.get("12")?.nativeSessionId).toBe("home-1");
     expect(sessions.get("0")?.nativeSessionId).toBe("home-0");
     expect(scan).toHaveBeenCalledTimes(2);
@@ -135,5 +139,24 @@ test("a shared scan keeps each tab's lookback and retries incomplete headers", (
     expect(sessions.get("new")?.nativeSessionId).toBe("later");
   } finally {
     for (const entry of sessions.values()) entry.disposeNativeSessionDiscovery?.();
+  }
+});
+
+test("closing the last tab before its first scan cancels both timers", () => {
+  jest.useFakeTimers();
+  const entry = { nativeSessionId: null, closing: false } as TerminalSessionEntry;
+  const sessions = new Map([["quick", entry]]);
+  const discovery = createNativeSessionDiscovery({ sessions });
+  const scan = spyOn(sessionFiles, "collectRecentCodexSessionFiles");
+  try {
+    discovery.startCodexNativeSessionDiscovery({
+      sessionId: "quick", cwd: process.cwd(), startedAtMs: Date.now(), codexHome: createHome(),
+    });
+    entry.disposeNativeSessionDiscovery?.();
+    jest.advanceTimersByTime(1500);
+    expect(scan).not.toHaveBeenCalled();
+  } finally {
+    entry.disposeNativeSessionDiscovery?.();
+    scan.mockRestore();
   }
 });

@@ -1,3 +1,4 @@
+import { watchResume } from "@/store/resume-refresh";
 import { RestartContinuationNotice } from "@/components/layout/RestartContinuationNotice";
 import { useRestartContinuation } from "@/store/use-restart-continuation";
 import { useDelegationPermissionSync } from "@/lib/runs/useDelegationPermissionSync";
@@ -358,10 +359,11 @@ export default function App() {
         runtimeOptions,
       });
     })();
-    const onProviderFocus = () => {
-      void useAppStore.getState().refreshProviderAvailability();
-    };
-    window.addEventListener("focus", onProviderFocus);
+    const stopResume = watchResume(document, window, async () => {
+      const state = useAppStore.getState();
+      if (!state.hasHydratedWorkspaces) return;
+      await Promise.allSettled([state.refreshProviderAvailability(), state.refreshRateLimits(), state.refreshActiveManagedTask()]);
+    });
     const providerTimer = window.setInterval(() => {
       void useAppStore.getState().refreshProviderAvailability();
     }, 60000);
@@ -372,7 +374,7 @@ export default function App() {
       cancelled = true;
       unsubscribeBootstrapStatus?.();
       window.clearInterval(providerTimer);
-      window.removeEventListener("focus", onProviderFocus);
+      stopResume();
       window.clearInterval(workspaceTimer);
     };
   }, []);

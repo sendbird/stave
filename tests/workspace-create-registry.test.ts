@@ -29,7 +29,7 @@ function install(args: { holdRegistrySave?: boolean; failRegistrySave?: boolean;
     api: {
       sourceControl: {
         createWorktree: async () => null,
-        ...(args.copyFallback ? { seedWorktreeDependencies: async () => ({ status: "fallback" }) } : {}),
+        ...(args.copyFallback ? { seedWorktreeDependencies: async () => { operations.push("seed"); return { status: "fallback" }; } } : {}),
       },
       terminal: {
         runCommand: async ({ command }: { command: string }) => {
@@ -694,4 +694,17 @@ describe("importWorkspaceFromWorktree judges a worktree against the repository's
     const result = await store.getState().importWorkspaceFromWorktree({ worktreePath: "/private/tmp/stave-project" });
     expect(result.ok).toBe(false);
   });
+});
+
+test("copy overlaps registration but setup waits for registration", async () => {
+  const harness = install({ holdRegistrySave: true, copyFallback: true });
+  const store = await seedRepository();
+  const creating = store.getState().createWorkspace({ mode: "clean", name: "overlap", initCommand: "bun install" });
+  pendingCreation = creating.then(() => undefined, () => undefined);
+  await waitUntil(() => harness.operations.includes("seed"), "copy before registry acknowledgement");
+  expect(harness.isRegistrySavePending()).toBe(true);
+  expect(harness.commands).not.toContain("bun install");
+  harness.releaseRegistrySave();
+  expect((await creating).ok).toBe(true);
+  expect(harness.commands).toContain("bun install");
 });

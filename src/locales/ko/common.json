@@ -151,6 +151,7 @@
     "copyFailed": "클립보드에 복사하지 못했습니다"
   },
   "transcriptFind": {
+    "atLeast": "{{total}}개 이상",
     "previous": "이전 결과",
     "next": "다음 결과",
     "close": "닫기",

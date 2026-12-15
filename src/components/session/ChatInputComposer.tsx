@@ -90,6 +90,7 @@ import { chatInputStyles } from "./chat-input.styles";
 import { resolveQueuePause } from "@/store/task-work-pause";
 import { useTaskContextMentions } from "./use-task-context-mentions";
 import { useDocumentContextMentions } from "./use-document-context-mentions";
+import { composerAttachmentTarget } from "./composer-attachment-target";
 import { useAppStore } from "@/store/app.store";
 import { askAsideFromComposer } from "@/store/side-chat-store";
 import { getImageAttachmentMimeType } from "@/store/prompt-draft-message-content";
@@ -133,10 +134,7 @@ import {
 } from "./TaskSourceContextNotice";
 import {
   createPastedTextFileAccess,
-  mergeAttachedFilePaths,
   reconcilePastedTextPaths,
-  resolveComposerFileAttachments,
-  warnSkippedAttachments,
 } from "./chat-input.attachments";
 import { ComposerShelf } from "./composer-shelf/ComposerShelf";
 import { reorderQueuedTurns } from "./composer-shelf/composer-shelf.utils";
@@ -1096,46 +1094,8 @@ export function ChatInputComposer(args: ChatInputComposerProps) {
     </RenderProfiler>
   );
 
-  const filePicker = window.api?.fs?.pickFiles;
-  const workspaceRootPath = args.workspaceCwd?.trim() || undefined;
-  const attachFilePaths = (filePaths: readonly string[]) => {
-    const currentFilePaths =
-      useAppStore.getState().promptDraftByTask[args.providerSelectionTarget]
-        ?.attachedFilePaths ?? [];
-    const nextFilePaths = mergeAttachedFilePaths(currentFilePaths, filePaths);
-    if (nextFilePaths.length !== currentFilePaths.length) {
-      updateNonTextPromptDraft({ attachedFilePaths: nextFilePaths });
-    }
-  };
-  const handleOpenFileSelector =
-    workspaceRootPath && filePicker
-      ? async () => {
-          const result = await filePicker({ rootPath: workspaceRootPath });
-          if (!result.ok) {
-            return;
-          }
-          attachFilePaths(result.filePaths);
-          warnSkippedAttachments(result.failures);
-        }
-      : undefined;
-  const handlePasteFiles = workspaceRootPath
-    ? async (input: { files: File[] }) => {
-        const { filePaths, failures } = await resolveComposerFileAttachments({
-          files: input.files,
-          rootPath: workspaceRootPath,
-          importAttachments: window.api?.fs?.importAttachments,
-          getPathForFile: window.api?.fs?.getPathForFile,
-        });
-        if (filePaths.length === 0 && failures.length === 0) {
-          toast.warning(i18n.t("session:chatInputComposer.copy"), { description: i18n.t("session:chatInputComposer.description8") });
-          return;
-        }
-
-        attachFilePaths(filePaths);
-        warnSkippedAttachments(failures);
-      }
-    : undefined;
-
+  const { transferScope, handleOpenFileSelector, handlePasteFiles, workspaceRootPath, attachmentTarget } =
+    composerAttachmentTarget(workspaceId, args.providerSelectionTarget, args.workspaceCwd);
   const pastedTextFiles = workspaceRootPath && createPastedTextFileAccess(workspaceRootPath, window.api?.fs);
 
   function schedulePromptDraftSave(nextDraft: {
@@ -1375,6 +1335,7 @@ export function ChatInputComposer(args: ChatInputComposerProps) {
             }}
           /> : null}
           editorHistoryScope={args.activeTaskId ? JSON.stringify([workspaceId, args.activeTaskId]) : undefined}
+          transferScope={transferScope}
           attachmentScopeId={args.providerSelectionTarget}
           framed={useFramedComposer}
           frameTop={useFramedComposer ? composerShelf : undefined}
@@ -1727,13 +1688,14 @@ export function ChatInputComposer(args: ChatInputComposerProps) {
           onPasteFiles={handlePasteFiles}
           pastedTextFiles={pastedTextFiles || undefined}
           onAttachmentsChange={({ attachments }) => {
-            const current = useAppStore.getState().promptDraftByTask[args.providerSelectionTarget];
-            const before = current?.attachments ?? [];
+            const current = attachmentTarget();
+            if (!current) return;
+            const before = current.attachments;
             const after = typeof attachments === "function" ? attachments(before) : attachments;
-            updateNonTextPromptDraft({
+            updatePromptDraft({ taskId: args.providerSelectionTarget, patch: {
               attachments: after,
-              attachedFilePaths: reconcilePastedTextPaths(current?.attachedFilePaths ?? [], before, after),
-            });
+              attachedFilePaths: reconcilePastedTextPaths(current.attachedFilePaths, before, after),
+            } });
           }}
           workspaceCwd={args.workspaceCwd}
           reviewModelOptions={args.reviewModelOptions}

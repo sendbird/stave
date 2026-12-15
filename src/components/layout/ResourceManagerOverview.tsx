@@ -20,6 +20,7 @@ import {
   resourcePageLabel,
   shouldShowResourceWorkspace,
   uniqueResourceProcesses,
+  taskMemoryRows,
   type ResourceProcess,
 } from "@/lib/performance/resource-manager";
 import type { AppMetrics } from "./ResourcesPopover";
@@ -156,6 +157,10 @@ export function ResourceManagerOverview({
     }
   }
   const unique = uniqueResourceProcesses(processes);
+  const taskRows = taskMemoryRows(unique, new Set(metrics.lens.guests.map(g => g.pid).filter(pid => pid !== null)));
+  const taskName = (workspaceId: string, taskId: string, title?: string) =>
+    title ?? (workspaceId === activeWorkspaceId ? tasks.find(task => task.id === taskId)?.title : undefined)
+    ?? tI18n("workspace:resourceManagerOverview.taskValue", { value1: taskId });
   const lensWorkspaceIds = metrics.lens.guests.map(
     (guest) => guest.workspaceId,
   );
@@ -322,6 +327,33 @@ export function ResourceManagerOverview({
         <span className={sx(styles.muted)}>
           {tI18n("workspace:resourceManagerOverview.onlyTheCurrentWorkspaceAndWorkspacesWith")}</span>
       </div>
+      {taskRows.length > 0 && (
+        <div className={sx(styles.section)}>
+          <h3 className={sx(styles.heading)}>{tI18n("workspace:resourceManagerOverview.taskMemory")}</h3>
+          <Table density="compact" minInlineSize={0} role="region" aria-label={tI18n("workspace:resourceManagerOverview.taskMemory")} data-resource-table="tasks">
+            <TableHeader>
+              <TableRow>
+                <TableHead>{tI18n("workspace:resourceManagerOverview.task")}</TableHead>
+                <TableHead align="end">{tI18n("workspace:resourceManagerOverview.attributedRss")}</TableHead>
+                <TableHead align="end">{tI18n("workspace:resourceManagerOverview.sharedRss")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {taskRows.map(row => (
+                <TableRow key={JSON.stringify([row.workspaceId, row.taskId])}>
+                  <TableHead scope="row" xstyle={styles.rowHeading}>
+                    {taskName(row.workspaceId, row.taskId, row.taskTitle)}
+                    <div className={sx(styles.muted)}>{names.get(row.workspaceId) ?? row.workspaceId}</div>
+                  </TableHead>
+                  <TableCell align="end" xstyle={styles.numericCell}>{row.attributed ? formatResourceBytes(row.attributed) : "—"}</TableCell>
+                  <TableCell align="end" xstyle={styles.numericCell}>{row.shared ? formatResourceBytes(row.shared) : "—"}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <span className={sx(styles.muted)}>{tI18n("workspace:resourceManagerOverview.taskMemoryHint")}</span>
+        </div>
+      )}
       <h3 className={sx(styles.heading)}>{tI18n("workspace:resourceManagerOverview.processesLargestGroupsFirst")}</h3>
       {[...groups.entries()]
         .sort(
@@ -412,11 +444,7 @@ export function ResourceManagerOverview({
                                       owner.workspaceId}{" "}
                                     ·{" "}
                                     {owner.taskId
-                                      ? (owner.taskTitle ??
-                                        tasks.find(
-                                          (task) => task.id === owner.taskId,
-                                        )?.title ??
-                                        tI18n("workspace:resourceManagerOverview.taskValue", { value1: owner.taskId }))
+                                      ? taskName(owner.workspaceId, owner.taskId, owner.taskTitle)
                                       : tI18n("workspace:resourceManagerOverview.workspaceService")}{" "}
                                     ·{" "}
                                     {owner.active

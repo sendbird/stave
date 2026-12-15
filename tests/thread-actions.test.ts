@@ -185,6 +185,21 @@ describe("conversation turn action availability", () => {
     });
   });
 
+  test("shares disabled actions within a provider only for the current live turn", () => {
+    const live = buildConversationTurnActionStateByMessageId({
+      messages, providerSession, hasActiveTurn: true,
+    });
+    expect(live.get("codex-1")).toBe(live.get("codex-3"));
+    expect(live.get("claude-1")?.rollback.reason).toBe(
+      getProviderThreadActionCapabilities({ providerId: "claude-code" }).rollbackToTurn.reason,
+    );
+    const idle = buildConversationTurnActionStateByMessageId({
+      messages, providerSession, hasActiveTurn: false,
+    });
+    expect(idle.get("codex-1")?.rollback.enabled).toBe(true);
+    expect(idle.get("codex-3")?.rollback.enabled).toBe(false);
+  });
+
   test("rejects a response from a stale native session", () => {
     const state = buildConversationTurnActionStateByMessageId({
       messages: [

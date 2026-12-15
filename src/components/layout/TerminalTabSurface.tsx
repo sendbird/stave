@@ -1,3 +1,5 @@
+import { TERMINAL_SEARCH_HIGHLIGHT_LIMIT } from "@/lib/terminal/defaults";
+import type { ISearchResultChangeEvent } from "@xterm/addon-search";
 import { useTranslation } from "@/i18n";
 import { TranscriptFind } from "@/components/system/TranscriptFind";
 import { useEffect, useRef, useState } from "react";
@@ -9,6 +11,13 @@ import { sx } from "@/components/aui/utils/stylex";
 import { useTerminalInstance } from "@/components/layout/useTerminalInstance";
 import type { UseTerminalTabManagerReturn } from "@/components/layout/useTerminalTabManager";
 import { getTerminalSessionRouter } from "@/lib/terminal/terminal-session-router";
+
+const decorations = {
+  matchBorder: "var(--terminal-foreground)",
+  activeMatchBorder: "var(--primary)",
+  matchOverviewRuler: "var(--terminal-foreground)",
+  activeMatchColorOverviewRuler: "var(--primary)",
+};
 
 export function TerminalTabSurface(args: {
   tabKey: string;
@@ -33,7 +42,7 @@ export function TerminalTabSurface(args: {
   const { t } = useTranslation();
   const [finding, setFinding] = useState(false);
   const [query, setQuery] = useState("");
-  const [found, setFound] = useState(true);
+  const [results, setResults] = useState<ISearchResultChangeEvent | null>(null);
   const [findFocusRequest, setFindFocusRequest] = useState(0);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const terminalInstance = useTerminalInstance({
@@ -55,16 +64,34 @@ export function TerminalTabSurface(args: {
     onResize: (cols, rows) => args.onResize(args.tabKey, cols, rows),
   });
 
+  const { controller, revision } = terminalInstance;
   const closeFind = () => {
     setFinding(false);
-    terminalInstance.controller.searchAddon?.clearDecorations();
-    terminalInstance.controller.focus();
+    controller.focus();
   };
-  const search = (value: string, backward = false) => {
-    const addon = terminalInstance.controller.searchAddon;
-    if (!value) { addon?.clearDecorations(); setFound(true); return; }
-    setFound(Boolean(backward ? addon?.findPrevious(value) : addon?.findNext(value)));
+  const search = (backward: boolean) => {
+    const addon = controller.searchAddon;
+    if (backward) addon?.findPrevious(query, { decorations });
+    else addon?.findNext(query, { decorations });
   };
+  useEffect(() => {
+    const addon = controller.searchAddon;
+    setResults(null);
+    if (!finding || !addon || !query) return;
+    const listener = addon.onDidChangeResults(setResults);
+    addon.findNext(query, { decorations, incremental: true });
+    return () => {
+      listener.dispose();
+      addon.clearDecorations();
+    };
+  }, [controller, revision, finding, query]);
+  const result = !query || !results ? ""
+    : !results.resultCount ? t("transcriptFind.none")
+    : results.resultCount >= TERMINAL_SEARCH_HIGHLIGHT_LIMIT
+      ? t("transcriptFind.atLeast", { total: results.resultCount })
+    : results.resultIndex < 0
+      ? t("transcriptFind.count", { count: results.resultCount })
+      : t("transcriptFind.matches", { current: results.resultIndex + 1, total: results.resultCount });
   useEffect(() => {
     if (!args.isVisible || !args.isActive) return;
     const onKey = (event: KeyboardEvent) => {
@@ -142,12 +169,12 @@ export function TerminalTabSurface(args: {
     {finding ? (
       <TranscriptFind
         query={query}
-        onQuery={(value) => { setQuery(value); search(value); }}
-        onStep={(backward) => search(query, backward)}
+        onQuery={setQuery}
+        onStep={search}
         onClose={closeFind}
         canStep={Boolean(query)}
         focusRequest={findFocusRequest}
-        result={found ? "" : t("transcriptFind.none")}
+        result={result}
         label={t("transcriptFind.terminal")}
       />
     ) : null}

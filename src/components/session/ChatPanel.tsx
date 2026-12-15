@@ -1,3 +1,4 @@
+import { useVisibleClock } from "./use-visible-clock";
 import { ConversationMedia, GalleryMessage } from "@/components/ai-elements/conversation-media";
 import { taskMedia } from "./message/task-media";
 import { FeatureEnableHint } from "./FeatureEnableHint";
@@ -23,6 +24,7 @@ import { questionReplyAnswerText } from "@/lib/question-reply";
 import { i18n, useTranslation } from "@/i18n";
 import { formatDate, formatDuration } from "@/i18n/format";
 import { MessageTimeDetails } from "./MessageTimeDetails";
+import { createRowMetadataSelector, rowRelationships, type RowMetadata } from "./transcript-row-metadata";
 import { buildConversationDateSeparators } from "./conversation-time";
 import {
   memo,
@@ -97,8 +99,6 @@ import { TurnModelTooltip } from "@/components/session/TurnModelTooltip";
 import { sx } from "@/components/aui/utils/stylex";
 import { chatPanelStyles as styles } from "./chat-panel.styles";
 import {
-  buildModelChangeMarkers,
-  buildUserMessageGroups,
   formatUserMessageGroupNotes,
   formatUserMessageNoteLabel,
   getUserMessageNoteKind,
@@ -264,7 +264,7 @@ interface MessageRowProps {
  * to primitives so a memoized row only re-renders when one of them changes.
  */
 function toPromptCacheTurnSnapshot(
-  message: ChatMessage,
+  message: RowMetadata,
 ): PromptCacheTurnSnapshot {
   return {
     providerId: message.providerId,
@@ -320,18 +320,9 @@ const MessageRow = memo(function MessageRow(args: MessageRowProps) {
     hasSnapshot: hasTurnSnapshot,
   });
   // The live row owns its clock; ticking must not rerender the conversation.
-  const [elapsedAnchorMs, setElapsedAnchorMs] = useState(() => Date.now());
   const clockActive =
     Boolean(activeTurnId) && message.id === liveStreamingMessageId;
-  useEffect(() => {
-    if (!clockActive) return;
-    setElapsedAnchorMs(Date.now());
-    const timer = window.setInterval(
-      () => setElapsedAnchorMs(Date.now()),
-      1000,
-    );
-    return () => window.clearInterval(timer);
-  }, [clockActive]);
+  const elapsedAnchorMs = useVisibleClock(clockActive ? activeTurnId ?? null : null);
   const elapsedLabel = useMemo(
     () =>
       getMessageElapsedLabel({
@@ -1000,19 +991,10 @@ function ChatPanelMessageList(props: {
   const currentArrivalAt = useTaskReturnStore(
     (state) => state.arrivalByTask[taskId]?.at,
   );
-  const dateSeparators = useMemo(
-    () => buildConversationDateSeparators(visibleMessages),
-    [visibleMessages],
-  );
-  // Primitive strings per row, so a memoized row only re-renders when its own
-  // marker or group changes.
-  const modelChangeMarkers = useMemo(
-    () => buildModelChangeMarkers(visibleMessages),
-    [visibleMessages, i18n.language],
-  );
-  const userMessageGroups = useMemo(
-    () => buildUserMessageGroups(visibleMessages, dateSeparators),
-    [dateSeparators, visibleMessages],
+  const selectMetadata = useMemo(createRowMetadataSelector, []);
+  const rows = useMemo(() => selectMetadata(visibleMessages), [selectMetadata, visibleMessages]);
+  const { dateSeparators, modelChangeMarkers, userMessageGroups } = useMemo(
+    () => rowRelationships(rows), [rows, i18n.language],
   );
   const threadActionStateByMessageId = useMemo(
     () =>
@@ -1109,9 +1091,9 @@ function ChatPanelMessageList(props: {
   const messageIndexById = useMemo(
     () =>
       new Map(
-        visibleMessages.map((message, index) => [message.id, index] as const),
+        rows.map((message, index) => [message.id, index] as const),
       ),
-    [visibleMessages],
+    [rows],
   );
   // Each assistant turn is compared with the assistant turn before it so the
   // usage badge can name a prompt-cache miss and its likely cause. Snapshots
@@ -1119,7 +1101,7 @@ function ChatPanelMessageList(props: {
   const previousAssistantTurnByMessageId = useMemo(() => {
     const map = new Map<string, PromptCacheTurnSnapshot | null>();
     let previous: PromptCacheTurnSnapshot | null = null;
-    for (const message of visibleMessages) {
+    for (const message of rows) {
       if (message.role !== "assistant") {
         continue;
       }
@@ -1129,13 +1111,13 @@ function ChatPanelMessageList(props: {
       }
     }
     return map;
-  }, [visibleMessages]);
+  }, [rows]);
   // A user message starts the turn of the assistant message after it. Agent run
   // stage dividers are keyed by that turn.
   const startedTurnIdByUserMessageId = useMemo(() => {
     const map = new Map<string, string>();
     let pendingUserMessageId: string | null = null;
-    for (const message of visibleMessages) {
+    for (const message of rows) {
       if (message.role === "user") {
         pendingUserMessageId = message.id;
       } else if (pendingUserMessageId && message.turnId) {
@@ -1144,17 +1126,17 @@ function ChatPanelMessageList(props: {
       }
     }
     return map;
-  }, [visibleMessages]);
+  }, [rows]);
   // A turn's documents show once, under its last finished reply.
   const documentTurnIdByMessageId = useMemo(() => {
     const lastMessageIdByTurn = new Map<string, string>();
-    for (const message of visibleMessages) {
+    for (const message of rows) {
       if (message.role === "assistant" && message.turnId) {
         lastMessageIdByTurn.set(message.turnId, message.id);
       }
     }
     const map = new Map<string, string>();
-    for (const message of visibleMessages) {
+    for (const message of rows) {
       if (
         message.turnId &&
         !message.isStreaming &&
@@ -1164,7 +1146,7 @@ function ChatPanelMessageList(props: {
       }
     }
     return map;
-  }, [visibleMessages]);
+  }, [rows]);
   const returnAnchorIndex = returnAnchorMessageId
     ? messageIndexById.get(returnAnchorMessageId)
     : undefined;

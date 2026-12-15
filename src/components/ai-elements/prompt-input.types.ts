@@ -93,6 +93,7 @@ export interface PromptInputProps {
   allowPlainTextAttachments?: boolean;
   attachments?: Attachment[];
   attachmentScopeId?: string;
+  transferScope?: string;
   promptHistoryEntries?: readonly string[];
   promptSuggestions?: readonly string[];
   providerModeStatus?: PromptInputProviderModeStatus | null;

@@ -56,7 +56,7 @@ type StreamListener = (payload: {
  * `steerTurn` that stays pending until the test decides how the provider
  * answered.
  */
-async function setupTaskWithQueuedFollowUp() {
+async function setupTaskWithQueuedFollowUp(first = "first message") {
   const localStorage = createMemoryStorage();
   let streamListener: StreamListener | null = null;
   const startPushTurnCalls: ProviderTurnRequest[] = [];
@@ -162,13 +162,19 @@ async function setupTaskWithQueuedFollowUp() {
     messagesByTask: { "task-a": [] },
     activeTurnIdsByTask: {},
     nativeSessionReadyByTask: {},
-    providerSessionByTask: {},
+    providerSessionByTask: first === "/compact" ? { "task-a": { codex: "test-session" } } : {},
     taskWorkspaceIdById: { "task-a": "ws-a", "task-b": "ws-a" },
   });
 
   void useAppStore.getState().sendUserMessage({
     taskId: "task-a",
-    content: "first message",
+    content: first,
+    ...(first === "/compact" ? {
+      expectedWorkspaceId: "ws-a",
+      preservePromptDraft: true,
+      turnOrigin: "utility" as const,
+      idleCompact: { nativeId: "test-session", isCurrent: () => true },
+    } : {}),
   });
   await Bun.sleep(10);
   expect(startPushTurnCalls).toHaveLength(1);
@@ -623,4 +629,22 @@ describe("a steer still checking account usage already holds its queued item", (
     expect(useAppStore.getState().isQueuedTurnSendClaimed({ taskId: "task-a", queuedTurnId })).toBe(false);
     expect(useAppStore.getState().promptDraftByTask["task-a"]?.queuedTurns?.map((item) => item.id)).toEqual([queuedTurnId]);
   });
+});
+
+test("a follow-up during native compaction queues instead of steering the compact turn", async () => {
+  const { useAppStore, startPushTurnCalls, completeRunningTurn } = await setupTaskWithQueuedFollowUp("/compact");
+  const result = await useAppStore.getState().sendUserMessage({
+    taskId: "task-a", content: "keep this correction", submitIntent: "steer",
+  });
+  expect(result.status).toBe("queued");
+  expect(useAppStore.getState().promptDraftByTask["task-a"]?.queuedTurns?.map(q => q.content))
+    .toEqual(["queued follow-up", "keep this correction"]);
+  expect(startPushTurnCalls).toHaveLength(1);
+  completeRunningTurn();
+  await Bun.sleep(30);
+  expect(startPushTurnCalls).toHaveLength(2);
+  completeRunningTurn(2);
+  await Bun.sleep(30);
+  expect(startPushTurnCalls).toHaveLength(3);
+  completeRunningTurn(3);
 });

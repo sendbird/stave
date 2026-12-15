@@ -501,15 +501,22 @@ export function createWorkspaceCreateActions(args: {
           },
           copy: async () => {
             if (publishAfterCheckout) publishWorkspace(false);
-            registered = await registerCreatedWorkspace(get, workspaceId);
+            // Registration and file copying are independent. Both must settle
+            // before setup and the first send can use the new workspace.
+            const registration = registerCreatedWorkspace(get, workspaceId);
             if (pr) {
+              registered = await registration;
               if (get().repositoryPath === repositoryPath) void get().fetchWorkspacePrStatus({ workspaceId });
               return { status: "skipped" };
             }
             const seed = window.api?.sourceControl?.seedWorktreeDependencies;
-            if (!runner || !seed) return { status: "skipped" };
-            const result = await seed({ sourcePath: repositoryPath, workspacePath, skipRootNodeModules: useRootNodeModulesSymlink })
-              .catch(() => ({ status: "fallback" as const }));
+            if (!runner || !seed) {
+              registered = await registration;
+              return { status: "skipped" };
+            }
+            const [saved, result] = await Promise.all([registration, seed({ sourcePath: repositoryPath, workspacePath, skipRootNodeModules: useRootNodeModulesSymlink })
+              .catch(() => ({ status: "fallback" as const }))]);
+            registered = saved;
             if (result.status === "fallback") {
               const detail = i18n.t("workspace:dependencyCopyFallback");
               creationNotices.push({ level: "warning", message: detail });

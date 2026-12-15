@@ -1142,6 +1142,13 @@ export const useAppStore = create<AppState>()(
           return;
         }
 
+        // A wake refresh can finish after a switch, a live event, or a
+        // newer completed read. Never rewind the selection or its stall timers.
+        const current = get();
+        if (current.activeWorkspaceId !== workspaceId || current.activeTaskId !== activeTask.id ||
+            current.messagesByTask !== stateBefore.messagesByTask ||
+            current.activeTurnIdsByTask !== stateBefore.activeTurnIdsByTask ||
+            current.tasks !== stateBefore.tasks) return;
         const nextSession = loadedWorkspaceSession.workspaceState;
         const preferredActiveTaskId = nextSession.tasks.some(
           (task) => task.id === stateBefore.activeTaskId,

@@ -349,6 +349,7 @@ export function createNativeSessionDiscovery(args: {
   type Metadata = ReturnType<typeof readCodexSessionMeta>;
   type Poll = (files: Candidates, metadata: Map<string, Metadata>) => void;
   const codexPolls = new Map<string, {
+    initial: ReturnType<typeof setTimeout>;
     timer: ReturnType<typeof setInterval>;
     waiters: Map<Poll, number>;
   }>();
@@ -359,21 +360,26 @@ export function createNativeSessionDiscovery(args: {
     let group = codexPolls.get(rootPath);
     if (!group) {
       const waiters = new Map<Poll, number>();
-      const timer = setInterval(() => {
+      const run = () => {
         const files = collectRecentCodexSessionFiles({
           rootPath,
           earliestMtimeMs: Math.min(...waiters.values()),
         });
         const metadata = new Map<string, Metadata>();
         for (const scan of waiters.keys()) scan(files, metadata);
-      }, CODEX_SESSION_DISCOVERY_POLL_MS);
-      group = { timer, waiters };
+      };
+      // Let launches in the same burst join before the first walk. Later
+      // arrivals join the next tick without advancing other tabs' retries.
+      const initial = setTimeout(run, 0);
+      const timer = setInterval(run, CODEX_SESSION_DISCOVERY_POLL_MS);
+      group = { initial, timer, waiters };
       codexPolls.set(rootPath, group);
     }
     group.waiters.set(poll, earliest);
     return () => {
       group.waiters.delete(poll);
       if (!group.waiters.size) {
+        clearTimeout(group.initial);
         clearInterval(group.timer);
         codexPolls.delete(rootPath);
       }
@@ -483,10 +489,8 @@ export function createNativeSessionDiscovery(args: {
       }
     };
 
-    // Keep the immediate check even when joining an existing polling group.
     const leavePoll = joinCodexPoll(sessionsRoot, earliest, scan);
     session.disposeNativeSessionDiscovery = stop;
-    scan(collectRecentCodexSessionFiles({ rootPath: sessionsRoot, earliestMtimeMs: earliest }), new Map());
   }
 
   return {

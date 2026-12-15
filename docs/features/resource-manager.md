@@ -10,6 +10,8 @@ Heap gauges compare usage with the V8 heap size limit, not the currently allocat
 
 Status icons and text accompany warning colors. Trends cover up to the last minute of samples collected while the dialog is open. **Workspaces and processes** shows attribution and page controls; **Diagnostics and storage** shows detailed measurements and storage actions.
 
+**Task memory** appears when a process identifies its task. Attributed RSS counts processes exclusive to that task. Shared RSS shows the full size of each shared process in every related row, including retained tasks. Do not add the shared values together. Sampling pauses while the window is hidden and refreshes when it becomes visible again.
+
 ## Manage Lens memory
 
 1. Expand a workspace to inspect its Lens pages and processes.

@@ -167,3 +167,16 @@ help continuity too.
 - Symptom: `Compact context` is visible but cannot be pressed.
 - Cause: a turn is still running, or the task is waiting on an approval or question.
 - Fix: finish or stop that interaction, then try again.
+
+
+## Schedule a single idle compaction
+
+On a completed Codex reply with a native session at 85% or higher, open the
+meter and select **Compact once at 85% after 15s idle (beta)**. Leave the task
+visible and focused. Typing, scrolling or clicking restarts the countdown.
+Use **Cancel idle compaction** to disarm it. Switching away cancels the
+reservation. It does not survive a reload.
+
+A pending decision, draft, queued message or session change prevents dispatch.
+The summary uses the provider and may consume quota. Once compaction starts,
+new messages wait in the task queue. Check the queue after a stop or failure.
