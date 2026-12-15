@@ -130,6 +130,7 @@ import {
 } from "./ConversationTurnRail";
 import {
   buildConversationTurnRailItems,
+  type ConversationTurnRailItem,
   findActiveConversationTurnMessageId,
 } from "./conversation-turn-rail.utils";
 import { AssistantMessageBody } from "./message/assistant-trace";
@@ -1023,13 +1024,36 @@ function ChatPanelMessageList(props: {
       }),
     [activeTurnId, messages, providerRuntimeCapabilities, providerSession],
   );
+  const navigateToTurn = useCallback((item: ConversationTurnRailItem) => {
+    manualScrollIntentRef.current?.markManualScrollIntent();
+    if (turnRailNavigationFrameRef.current !== null) {
+      window.cancelAnimationFrame(turnRailNavigationFrameRef.current);
+    }
+    turnRailNavigationFrameRef.current = window.requestAnimationFrame(
+      () => {
+        turnRailNavigationFrameRef.current = null;
+        requestedTurn.current = {
+          messageId: item.messageId,
+          pendingUntil: Date.now() + TRANSCRIPT_STEP_ANCHOR_HOLD_MS,
+        };
+        readingLine.current = null;
+        virtuosoRef.current?.scrollToIndex({
+          index: item.messageIndex,
+          align: "center",
+          behavior: "auto",
+        });
+        turnRailRef.current?.setActiveMessageId(item.messageId);
+      },
+    );
+  }, []);
   const turnRailItems = useMemo(
-    () =>
-      buildConversationTurnRailItems({
-        messages: visibleMessages,
-        actionStateByMessageId: threadActionStateByMessageId,
-      }),
-    [threadActionStateByMessageId, visibleMessages, i18n.language],
+    () => showConversationTurnRail
+      ? buildConversationTurnRailItems({
+          messages: visibleMessages,
+          actionStateByMessageId: threadActionStateByMessageId,
+        })
+      : [],
+    [showConversationTurnRail, threadActionStateByMessageId, visibleMessages, i18n.language],
   );
   const newerMessageCount = useAppStore(
     (state) => (state.taskMessageWindowOffsetByTask[taskId] ?? 0) + (state.taskHistoryMessagesByTask[taskId] ? Math.max(0, (state.messageCountByTask[taskId] ?? 0) - (state.taskHistoryMessageCountByTask[taskId] ?? state.messageCountByTask[taskId] ?? 0)) : 0),
@@ -1698,32 +1722,34 @@ function ChatPanelMessageList(props: {
               requestedTurn.current = null;
             }
           }
-          const nextActiveRailMessageId = requestedTurn.current?.messageId ?? (atBottom
-            ? turnRailItems.at(-1)?.messageId
-            : findActiveConversationTurnMessageId({
-                turns: Array.from(
-                  container.querySelectorAll<HTMLElement>(
-                    "[data-conversation-turn-id]",
-                  ),
-                ).flatMap((node) => {
-                  const messageId = node.dataset.conversationTurnId;
-                  if (!messageId) {
-                    return [];
-                  }
-                  const bounds = node.getBoundingClientRect();
-                  return [
-                    {
-                      messageId,
-                      top: bounds.top,
-                      bottom: bounds.bottom,
-                    },
-                  ];
-                }),
-                viewportTop: container.getBoundingClientRect().top,
-                viewportHeight: container.clientHeight,
-              }));
-          if (nextActiveRailMessageId) {
-            turnRailRef.current?.setActiveMessageId(nextActiveRailMessageId);
+          if (turnRailRef.current) {
+            const nextActiveRailMessageId = requestedTurn.current?.messageId ?? (atBottom
+              ? turnRailItems.at(-1)?.messageId
+              : findActiveConversationTurnMessageId({
+                  turns: Array.from(
+                    container.querySelectorAll<HTMLElement>(
+                      "[data-conversation-turn-id]",
+                    ),
+                  ).flatMap((node) => {
+                    const messageId = node.dataset.conversationTurnId;
+                    if (!messageId) {
+                      return [];
+                    }
+                    const bounds = node.getBoundingClientRect();
+                    return [
+                      {
+                        messageId,
+                        top: bounds.top,
+                        bottom: bounds.bottom,
+                      },
+                    ];
+                  }),
+                  viewportTop: viewport.top,
+                  viewportHeight: container.clientHeight,
+                }));
+            if (nextActiveRailMessageId) {
+              turnRailRef.current.setActiveMessageId(nextActiveRailMessageId);
+            }
           }
 
           // Virtuoso can report an off-bottom position while measuring a pane
@@ -1909,28 +1935,7 @@ function ChatPanelMessageList(props: {
           taskId={taskId}
           items={turnRailItems}
           hasEarlierMessages={hasOlderMessages}
-          onNavigate={(item) => {
-            manualScrollIntentRef.current?.markManualScrollIntent();
-            if (turnRailNavigationFrameRef.current !== null) {
-              window.cancelAnimationFrame(turnRailNavigationFrameRef.current);
-            }
-            turnRailNavigationFrameRef.current = window.requestAnimationFrame(
-              () => {
-                turnRailNavigationFrameRef.current = null;
-                requestedTurn.current = {
-                  messageId: item.messageId,
-                  pendingUntil: Date.now() + TRANSCRIPT_STEP_ANCHOR_HOLD_MS,
-                };
-                readingLine.current = null;
-                virtuosoRef.current?.scrollToIndex({
-                  index: item.messageIndex,
-                  align: "center",
-                  behavior: "auto",
-                });
-                turnRailRef.current?.setActiveMessageId(item.messageId);
-              },
-            );
-          }}
+          onNavigate={navigateToTurn}
         />
       ) : null}
     </MessageFindQueryContext.Provider>

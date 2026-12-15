@@ -1142,3 +1142,41 @@ test("quoting passages keeps their source and selection order without sending", 
   await expect(quotes.first()).toHaveAttribute("title", /message-34/);
   expect(providerTurnPrompts).toEqual([]);
 });
+
+test("conversation turn rail skips unchanged previews during streaming", async ({ page }) => {
+  await installChatScrollHarness(page, { withThreadActionMetadata: true });
+  await page.goto("/");
+  const last = page.locator('[data-turn-rail-message-id="task-alpha-message-36"]');
+  await expect(last).toHaveAttribute("aria-label", /task-alpha message 36/);
+  await waitForSettledList(page.getByTestId("conversation-scroll-task-alpha"));
+  const labels = await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    const { i18n } = await import("/src/i18n/index.ts");
+    const original = i18n.t;
+    let count = 0;
+    i18n.t = function (key, ...args) {
+      if (String(key).startsWith("session:conversationTurnRail.positionLabel")) count++;
+      return original.call(i18n, key, ...args);
+    };
+    const update = async (prefix: string) => {
+      const tasks = useAppStore.getState().messagesByTask;
+      const messages = tasks["task-alpha"].slice();
+      const last = messages.at(-1);
+      const content = prefix + last.content + " extra text";
+      messages[messages.length - 1] = { ...last, content, parts: [{ type: "text", text: content }] };
+      useAppStore.setState({ messagesByTask: { ...tasks, "task-alpha": messages } });
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    };
+    try {
+      for (let i = 0; i < 5; i++) await update("");
+      const unchanged = count;
+      await update("Updated preview ");
+      return { unchanged, changed: count - unchanged };
+    } finally {
+      i18n.t = original;
+    }
+  });
+  expect(labels.unchanged).toBe(0);
+  expect(labels.changed).toBeGreaterThan(0);
+  await expect(last).toHaveAttribute("aria-label", /Updated preview/);
+});

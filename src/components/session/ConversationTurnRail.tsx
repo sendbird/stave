@@ -1,9 +1,11 @@
+import { shallow } from "zustand/vanilla/shallow";
 import { useTurnSnapshotCatalogView } from "./turn-snapshot-catalog";
 import { useAppStore } from "@/store/app.store";
 import { i18n, useTranslation } from "@/i18n";
 import { Button as AuiButton } from "@/components/aui/components/Button";
 import {
   forwardRef,
+  memo,
   useCallback,
   useEffect,
   useId,
@@ -35,7 +37,7 @@ export interface ConversationTurnRailHandle {
   setActiveMessageId: (messageId: string) => void;
 }
 
-export const ConversationTurnRail = forwardRef<
+const TurnRail = forwardRef<
   ConversationTurnRailHandle,
   ConversationTurnRailProps
 >(function ConversationTurnRail(props, forwardedRef) {
@@ -489,3 +491,23 @@ export const ConversationTurnRail = forwardRef<
     </aside>
   );
 });
+
+// Streaming rebuilds the action map even after the visible previews stop changing.
+export const ConversationTurnRail = memo(TurnRail, (previous, next) =>
+  previous.taskId === next.taskId &&
+  previous.hasEarlierMessages === next.hasEarlierMessages &&
+  previous.onNavigate === next.onNavigate &&
+  previous.items.length === next.items.length &&
+  previous.items.every((item, index) => {
+    const other = next.items[index]!;
+    return item.messageId === other.messageId &&
+      item.turnId === other.turnId &&
+      item.messageIndex === other.messageIndex &&
+      item.providerId === other.providerId &&
+      item.model === other.model &&
+      item.promptPreview === other.promptPreview &&
+      item.responsePreview === other.responsePreview &&
+      shallow(item.state.fork, other.state.fork) &&
+      shallow(item.state.rollback, other.state.rollback);
+  }),
+);
