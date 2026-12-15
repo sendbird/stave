@@ -2,6 +2,38 @@ import { mkdir } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 
 const fixture = "/tests/e2e/fixtures/turn-snapshots.html";
+
+test("focus refresh skips unchanged file actions and renders changed snapshots", async ({ page }) => {
+  await page.goto(fixture);
+  const row = page.getByTestId("second-turn-files");
+  await expect(row.locator("span[title]")).toBeVisible();
+  const commits = await page.evaluate(async () => {
+    const api = window.api!.turnSnapshots!;
+    const list = api.list;
+    let reads = 0;
+    api.list = async (args) => {
+      reads++;
+      return list(args);
+    };
+    performance.clearMarks("second-turn-commit");
+    for (let i = 0; i < 5; i++) {
+      window.dispatchEvent(new Event("focus"));
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    return { reads, renders: performance.getEntriesByName("second-turn-commit").length };
+  });
+  expect(commits).toEqual({ reads: 5, renders: 0 });
+  await page.evaluate(() => {
+    window.api!.turnSnapshots!.list = async () => ({
+      snapshots: [{ turnId: "turn-second", snapshotId: "new", createdAt: "2026-01-02" }],
+      skipped: [],
+      canUndo: false,
+    });
+    window.dispatchEvent(new Event("focus"));
+  });
+  await expect(row.getByRole("button")).toBeVisible();
+  expect(await page.evaluate(() => performance.getEntriesByName("second-turn-commit").length)).toBeGreaterThan(0);
+});
 for (const [lang, theme, density] of [["en", "light", "regular"], ["ko", "dark", "compact"]] as const) {
   for (const provider of ["codex", "claude-code"] as const) {
     test(`file restore choices and undo (${lang} ${theme} ${provider})`, async ({ page }) => {
@@ -11,7 +43,7 @@ for (const [lang, theme, density] of [["en", "light", "regular"], ["ko", "dark",
       await page.getByRole("button", { name: lang === "en" ? "Restore files to before this turn" : "이 턴 이전으로 파일 복원", exact: true }).click();
       const dialog = page.getByRole("dialog");
       await expect(dialog).toBeVisible();
-      const combined = page.getByRole("button", { name: lang === "en" ? "Restore files and roll back conversation" : "파일 복원 및 대화 되돌리기", exact: true });
+      const combined = page.getByRole("button", { name: lang === "en" ? "Restore files and remove 2 turns" : "파일 복원 및 대화 2턴 삭제", exact: true });
       await expect(combined).toHaveCount(provider === "codex" ? 1 : 0);
       const box = await dialog.boundingBox();
       expect(box!.x).toBeGreaterThanOrEqual(0);
@@ -85,7 +117,7 @@ for (const [lang, theme, density] of [["en", "light", "regular"], ["ko", "dark",
 test("combined restore removes the selected turn and keeps file undo available", async ({ page }) => {
   await page.goto(fixture, { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Restore files to before this turn", exact: true }).click();
-  await page.getByRole("button", { name: "Restore files and roll back conversation", exact: true }).click();
+  await page.getByRole("button", { name: "Restore files and remove 2 turns", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __turnSnapshotFixtureStore: { getState(): { messagesByTask: Record<string, unknown[]> } } }).__turnSnapshotFixtureStore.getState().messagesByTask["snapshot-task"].length)).toBe(0);
   await expect(page.getByRole("button", { name: "Undo restore", exact: true })).toBeVisible();
 });

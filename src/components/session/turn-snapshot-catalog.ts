@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { shallow } from "zustand/vanilla/shallow";
 import type { TurnSnapshotSkipReason } from "@/lib/turn-snapshots";
 import type { TurnSnapshotCatalogView } from "./turn-file-action-availability";
 
@@ -28,11 +29,21 @@ export function refreshTurnSnapshotCatalog(workspaceId: string, taskId: string):
   if (!api) return Promise.resolve();
   const request = api.list({ workspaceId, taskId })
     .then((result) => {
-      catalogs.set(key, {
+      const next: TurnSnapshotCatalog = {
         snapshotTurnIds: new Set(result.snapshots.map((snapshot) => snapshot.turnId)),
         skipped: new Map(result.skipped.map((skip) => [skip.turnId, skip.reason] as [string, TurnSnapshotSkipReason])),
         canUndo: result.canUndo,
-      });
+      };
+      // Focus refreshes often return the same view. Keep the snapshot identity
+      // so the rail and every mounted file action can skip the update.
+      const previous = catalogs.get(key);
+      if (
+        previous &&
+        previous.canUndo === next.canUndo &&
+        shallow(previous.snapshotTurnIds, next.snapshotTurnIds) &&
+        shallow(previous.skipped, next.skipped)
+      ) return;
+      catalogs.set(key, next);
       emit(key);
     })
     .catch(() => {})
