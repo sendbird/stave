@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type LaunchOptions, type Locator, type Page } from "@playwright/test";
 import type { ChatMessage } from "../../src/types/chat";
 
 const BOTTOM_THRESHOLD_PX = 32;
@@ -960,6 +960,10 @@ test("a scrollbar gesture that starts near the bottom preserves the reading posi
     });
     const gap = await step(1);
     await step(900);
+    node.dispatchEvent(new PointerEvent("pointerup", {
+      pointerType: "mouse",
+      bubbles: true,
+    }));
     return gap;
   });
   expect(firstGap).toBeGreaterThan(0);
@@ -1024,6 +1028,66 @@ test("streamed growth follows a return to the bottom at 110% zoom", async ({ pag
   await page.getByRole("button", { name: "Grow output" }).click();
   await expect(transcript.getByText("Additional output")).toBeVisible();
   await expect.poll(bottomGap).toBeLessThanOrEqual(2);
+});
+
+const scrollbarTest = test.extend<{}, { launchOptions: LaunchOptions }>({
+  launchOptions: [
+    { ignoreDefaultArgs: ["--hide-scrollbars"] },
+    { scope: "worker", option: true },
+  ],
+});
+
+scrollbarTest.describe("native transcript scrollbar", () => {
+  async function startScrollbarDrag(page: Page) {
+    await page.goto("/tests/e2e/fixtures/conversation-scroll-zoom.html");
+    const transcript = page.getByTestId("zoomed-transcript");
+    // Give the native thumb a stable width even on overlay-scrollbar platforms.
+    await page.addStyleTag({
+      content: `
+        [data-testid="zoomed-transcript"]::-webkit-scrollbar { width: 15px; }
+        [data-testid="zoomed-transcript"]::-webkit-scrollbar-thumb { background: black; }
+      `,
+    });
+    const bottomGap = () => transcript.evaluate(
+      (node) => node.scrollHeight - node.clientHeight - node.scrollTop,
+    );
+    await expect.poll(bottomGap).toBeLessThanOrEqual(2);
+    const bounds = await transcript.boundingBox();
+    if (!bounds) throw new Error("Transcript scrollbar is not visible.");
+    const thumbX = bounds.x + bounds.width - 8;
+    const thumbY = bounds.y + bounds.height - 16;
+    await page.mouse.move(thumbX, thumbY);
+    await page.mouse.down();
+    await page.mouse.move(thumbX, thumbY - 44, { steps: 5 });
+    await expect.poll(bottomGap).toBeGreaterThan(BOTTOM_THRESHOLD_PX);
+    return { transcript, bottomGap, thumbX, thumbY };
+  }
+
+  scrollbarTest("follows growth after a long scrollbar drag back to the bottom", async ({ page }) => {
+    await page.clock.install();
+    const { bottomGap, thumbX, thumbY } = await startScrollbarDrag(page);
+    await page.clock.fastForward(1_700);
+    await page.mouse.move(thumbX, thumbY, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(bottomGap).toBeLessThanOrEqual(2);
+
+    await page.getByRole("button", { name: "Grow output" }).click();
+    await expect.poll(bottomGap).toBeLessThanOrEqual(2);
+  });
+
+  scrollbarTest("does not resume following on a passive scroll after releasing the scrollbar", async ({ page }) => {
+    const { transcript, bottomGap } = await startScrollbarDrag(page);
+    await page.mouse.up();
+    await transcript.evaluate(async (node) => {
+      await new Promise(requestAnimationFrame);
+      node.scrollTop = node.scrollHeight;
+    });
+    await expect.poll(bottomGap).toBeLessThanOrEqual(2);
+
+    await page.getByRole("button", { name: "Grow output" }).click();
+    await expect(transcript.getByText("Additional output")).toBeVisible();
+    await expect.poll(bottomGap).toBeGreaterThan(BOTTOM_THRESHOLD_PX);
+  });
 });
 
 test("absolute top restores a signed message anchor below the load-older control", async ({
