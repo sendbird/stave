@@ -259,6 +259,7 @@ interface ScrollPositionChangeArgs {
   scrollTop: number;
   container: HTMLDivElement;
   atBottom: boolean;
+  followingLatest: boolean;
 }
 
 type ScrollPositionChangeHandler = (args: ScrollPositionChangeArgs) => void;
@@ -317,24 +318,26 @@ export function ConversationContent(props: ConversationContentProps) {
     scope?: string | number;
     scrollTop: number;
     atBottom: boolean;
+    followingLatest: boolean;
   }>({
     scope: undefined,
     scrollTop: Number.NaN,
     atBottom: true,
+    followingLatest: true,
   });
   const scrollThrottleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollReportFrameRef = useRef<number | null>(null);
   const pendingScrollReportRef = useRef<{
     scope?: string | number;
     handler: ScrollPositionChangeHandler;
-    args: ScrollPositionChangeArgs;
+    args: Omit<ScrollPositionChangeArgs, "followingLatest">;
   } | null>(null);
   const emitScrollPositionChange = useCallback(
     (
       report: {
         scope?: string | number;
         handler: ScrollPositionChangeHandler;
-        args: ScrollPositionChangeArgs;
+        args: Omit<ScrollPositionChangeArgs, "followingLatest">;
       },
       force = false,
     ) => {
@@ -348,11 +351,13 @@ export function ConversationContent(props: ConversationContentProps) {
           }
         : report.args;
       const previous = lastReportedScrollRef.current;
+      const followingLatest = stickToBottomRef.current;
       if (
         !force &&
         report.scope === previous.scope &&
         currentArgs.scrollTop === previous.scrollTop &&
-        currentArgs.atBottom === previous.atBottom
+        currentArgs.atBottom === previous.atBottom &&
+        followingLatest === previous.followingLatest
       ) {
         return;
       }
@@ -360,10 +365,11 @@ export function ConversationContent(props: ConversationContentProps) {
         scope: report.scope,
         scrollTop: currentArgs.scrollTop,
         atBottom: currentArgs.atBottom,
+        followingLatest,
       };
-      report.handler(currentArgs);
+      report.handler({ ...currentArgs, followingLatest });
     },
-    [],
+    [stickToBottomRef],
   );
   const flushPendingScrollReport = useCallback(
     (clear = true) => {
@@ -612,6 +618,7 @@ export function ConversationContent(props: ConversationContentProps) {
       }}
       onScroll={(event) => {
         const target = event.currentTarget;
+        if (!isMeasurableScrollContainer(target)) return;
         const distance =
           target.scrollHeight - target.scrollTop - target.clientHeight;
         const nextAtBottom = distance < AT_BOTTOM_THRESHOLD;

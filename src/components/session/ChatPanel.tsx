@@ -984,18 +984,6 @@ function ChatPanelMessageList(props: {
   const scrollToLatestMessageRequestNonce =
     retainedScrollToLatestMessageNonceRef.current;
   const [turnCompletionScrollTick, setTurnCompletionScrollTick] = useState(0);
-  // A width change (e.g. a pane split narrowing this surface) re-wraps the
-  // transcript taller. Virtuoso's own resize handler only re-pins while it
-  // still believes it is at the bottom; if the initial bottom-pin had not yet
-  // settled when the resize lands, that belief is already lost and the last
-  // message is left stranded above the fold. Re-issue an explicit bottom
-  // scroll on such a resize while the pane still intends the bottom.
-  const [layoutRepinTick, setLayoutRepinTick] = useState(0);
-  // While a layout reflow (a pane split narrowing this surface) is re-pinning
-  // to the bottom, the scroll handler must not misread the transient gap as a
-  // deliberate scroll-up and freeze the transcript on a reading anchor. The
-  // window is short and only opens on a width change, so ordinary scroll-up
-  // anchoring is unaffected.
   const suppressAnchorUntilRef = useRef(0);
   const previousActiveTurnIdRef = useRef<string | undefined>(activeTurnId);
 
@@ -1092,7 +1080,6 @@ function ChatPanelMessageList(props: {
     scrollToLatestMessageRequestNonce,
     latestVisibleMessageId ?? "none",
     turnCompletionScrollTick,
-    layoutRepinTick,
   ].join(":");
   const scrollContextKey = taskId;
   const messageIndexById = useMemo(
@@ -1161,42 +1148,7 @@ function ChatPanelMessageList(props: {
   const restoreItemIndex = restoreAnchor
     ? messageIndexById.get(restoreAnchor.messageId)
     : undefined;
-  // Re-pin to the bottom when this surface's width changes and the pane still
-  // intends the bottom (no saved reading anchor). A pane split narrows the
-  // conversation and re-wraps its messages taller; the explicit bottom intent
-  // must survive that reflow. Width-only: a height change is the composer
-  // growing/shrinking, which Virtuoso already follows.
   const hasBottomIntent = restoreItemIndex == null;
-  useEffect(() => {
-    if (!hasBottomIntent || typeof ResizeObserver === "undefined") {
-      return;
-    }
-    const container = document.querySelector<HTMLElement>(
-      `[data-testid="conversation-scroll-${escapeAttributeSelectorValue(taskId)}"]`,
-    );
-    if (!container) {
-      return;
-    }
-    let lastWidth = container.clientWidth;
-    const observer = new ResizeObserver(() => {
-      const nextWidth = container.clientWidth;
-      if (nextWidth === lastWidth || nextWidth <= 0) {
-        return;
-      }
-      lastWidth = nextWidth;
-      // The pane still intends the bottom (guarded by `hasBottomIntent`, which
-      // turns false as soon as the scroll handler saves a reading anchor), so a
-      // width reflow should snap the latest message back into view. Open a
-      // short window that stops the scroll handler from anchoring on the
-      // transient gap this reflow opens, drop any anchor already recorded, and
-      // ask the conversation to re-pin.
-      suppressAnchorUntilRef.current = Date.now() + 500;
-      taskScrollAnchorCache.delete(scrollContextKey);
-      setLayoutRepinTick((current) => current + 1);
-    });
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, [hasBottomIntent, taskId, scrollContextKey]);
   const traceExpansionMode = getReasoningTraceExpansionMode({
     reasoningExpansionMode,
   });
@@ -1246,6 +1198,7 @@ function ChatPanelMessageList(props: {
       return;
     }
 
+    manualScrollIntentRef.current?.markManualScrollIntent();
     virtuosoRef.current?.scrollToIndex({
       index: messageIndex,
       align: "center",
@@ -1720,7 +1673,7 @@ function ChatPanelMessageList(props: {
         manualScrollIntentRef={manualScrollIntentRef}
         restoreScrollPosition={restoreItemIndex != null}
         withInnerLayout={usesInnerLayout}
-        onScrollPositionChange={({ atBottom, container }) => {
+        onScrollPositionChange={({ atBottom, container, followingLatest }) => {
           readingLine.current = null;
           const navigation = requestedTurn.current;
           const explicit = navigation?.messageId;
@@ -1768,12 +1721,12 @@ function ChatPanelMessageList(props: {
             turnRailRef.current?.setActiveMessageId(nextActiveRailMessageId);
           }
 
-          if (atBottom) {
+          // Virtuoso can report an off-bottom position while measuring a pane
+          // or jumping to the latest row. Restore only deliberate reading.
+          if (atBottom || followingLatest) {
             taskScrollAnchorCache.delete(scrollContextKey);
             return;
           }
-          // A width reflow is mid-repin: ignore the transient non-bottom gap it
-          // opens rather than freezing the transcript on a reading anchor.
           if (Date.now() < suppressAnchorUntilRef.current) {
             return;
           }
