@@ -33,6 +33,7 @@ import { useWakeUpsStore, wakeUpTaskKey } from "@/store/wake-ups-store";
 import { useAppStore } from "@/store/app.store";
 import { useSideChatStore, type SideChatExchange } from "@/store/side-chat-store";
 import { SideChatPanel } from "@/components/session/side-chat/SideChatPanel";
+import { buildAgentRunFixtures } from "@/dev/agent-run-preview/agent-run-fixtures";
 import { ReturnSummaryCard } from "@/components/session/return-summary/ReturnSummaryCard";
 import { useTaskReturnStore } from "@/store/task-return-store";
 import { EMPTY_BRIDGE_ATTENTION, useBridgeAttentionStore } from "@/store/bridge-attention-store";
@@ -58,7 +59,7 @@ import { PREVIEW_ANSWERED_APPROVAL, PREVIEW_HANDOFF_PROPOSAL, stubTaskHandoff, s
  * - `pending=approval|user_input` makes the live turn wait on the user.
  * - `older=question` (with `task=agent-run`) leaves an earlier turn's async
  *   question open while the live turn asks for an approval.
- * - `run=automatic|reviewing` uses the built-in Agent workflow before or after Work reports.
+ * - `run=automatic|reviewing|completed` uses the built-in Agent workflow before or after Work reports.
  * - `run=usage-wait` (with `task=agent-run`) pauses the run for a usage limit
  * - `run=blocked-evidence` shows a stage blocked on an external dependency.
  *   that resets in two hours, with no live turn: the panel reads on hold.
@@ -94,7 +95,8 @@ const SHARED = params.get("shared");
 /** `older=question`, `run=usage-wait`, `restored=1`: see above. */
 const OLDER_QUESTION = params.get("older") === "question";
 const USAGE_WAIT = params.get("run") === "usage-wait";
-const AUTOMATIC = params.get("run") === "automatic" || params.get("run") === "reviewing";
+const COMPLETED = params.get("run") === "completed";
+const AUTOMATIC = COMPLETED || params.get("run") === "automatic" || params.get("run") === "reviewing";
 const BLOCKED_EVIDENCE = params.get("run") === "blocked-evidence";
 const RESTORED = params.get("restored") === "1";
 const CHANGELOG_WORKSPACE_ID = "task-panel-preview-ws-changelog";
@@ -402,6 +404,15 @@ const at = (minutes: number) => new Date(AGENT_RUN_START.getTime() + minutes * 6
 
 /** A real agent run from the request-to-PR starter, two stages in, so every surface reads it. */
 function agentRunDetail(): AgentRunDetail {
+  if (COMPLETED) {
+    const fixtures = buildAgentRunFixtures(AGENT_RUN_START);
+    const detail = params.has("singleStage") ? fixtures.ready : fixtures.repairedAfterReview;
+    const report = detail.stages[0]?.report;
+    if (report?.outcome === "complete") {
+      report.summary += "\nThe invoice table still needs verification.\nKeyboard navigation was checked separately.\nSee the review below.";
+    }
+    return { ...detail, agentRun: { ...detail.agentRun, workspaceId: WORKSPACE_ID, leadTaskId: AGENT_RUN_TASK_ID } };
+  }
   const working = params.get("run") === "automatic";
   const workflow = AUTOMATIC ? buildAgentRunWorkflow({
     agent: { name: "Implementer", permission: "auto" }, now: AGENT_RUN_START,
@@ -882,8 +893,8 @@ function seedStores(args: { task: string; pending: string | null; placement: str
       [PLAIN_TASK_ID]: PLAIN_MESSAGES.length,
       [AGENT_RUN_TASK_ID]: AGENT_RUN_MESSAGES.length,
     },
-    activeTurnIdsByTask: USAGE_WAIT || BLOCKED_EVIDENCE ? {} : { [AGENT_RUN_TASK_ID]: "turn-task-panel-1" },
-    providerTurnActivityByTask: USAGE_WAIT || BLOCKED_EVIDENCE
+    activeTurnIdsByTask: COMPLETED || USAGE_WAIT || BLOCKED_EVIDENCE ? {} : { [AGENT_RUN_TASK_ID]: "turn-task-panel-1" },
+    providerTurnActivityByTask: COMPLETED || USAGE_WAIT || BLOCKED_EVIDENCE
       ? {}
       : { [AGENT_RUN_TASK_ID]: liveTurnActivity(now, OLDER_QUESTION ? "approval" : args.pending) },
     turnVerificationByWorkspace: {

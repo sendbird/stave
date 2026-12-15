@@ -266,7 +266,7 @@ external actions, approval gates and completion checks. Select **Show rules** un
 The conversation result card keeps unmet and unverified conditions in view.
 Expand **Met criteria** to see which checks Stave verified and which the agent
 reported. Select **Full summary** to read a long stage summary.
-The summary, its two-line preview and the expanded text use your chat message font size.
+The conversation card uses your chat message font size. In the Task panel, stage summaries use compact text. Open the PR from the Result heading or select **Full summary** beside a stage name to expand its preview.
 
 ### Check in with me
 

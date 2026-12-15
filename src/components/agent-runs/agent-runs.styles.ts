@@ -221,13 +221,6 @@ export const agentRunStyles = stylex.create({
     width: 14,
     height: 14,
     color: vars["--aui-color-text-subtle"],
-    transitionProperty: "transform",
-    transitionDuration: vars["--aui-motion-duration-fast"],
-  },
-  chevronOpen: { transform: "rotate(90deg)" },
-  chevronSm: {
-    transitionProperty: "transform",
-    transitionDuration: vars["--aui-motion-duration-fast"],
   },
   stageBody: {
     display: "flex",
@@ -383,10 +376,10 @@ export const agentRunStyles = stylex.create({
   },
   disclosure: { minWidth: 0 },
   disclosureSummary: {
-    alignSelf: "flex-start",
+    width: "100%",
+    justifyContent: "space-between",
     gap: vars["--aui-space-4"],
-    paddingInline: vars["--aui-space-4"],
-    marginInlineStart: `calc(-1 * ${vars["--aui-space-4"]})`,
+    paddingInline: 0,
     fontWeight: vars["--aui-font-weight-regular"],
     color: vars["--aui-color-text-muted"],
   },

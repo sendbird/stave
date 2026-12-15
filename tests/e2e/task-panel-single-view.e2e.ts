@@ -387,3 +387,49 @@ for (const [lang, theme, density] of [["en", "light", "regular"], ["ko", "dark",
     }
   });
 }
+
+for (const [lang, theme, density, width] of [["en", "light", "regular", 520], ["ko", "dark", "compact", 320]] as const) {
+  test(`completed task keeps stage actions and disclosure arrows aligned (${lang}, ${width})`, async ({ page }) => {
+    await page.setViewportSize({ width: width + (density === "compact" ? 24 : 32), height: 960 });
+    await page.goto(`/?stavePreview=task-panel&task=agent-run&run=completed&${lang === "ko" ? "singleStage&" : ""}panelWidth=${width}&lang=${lang}&theme=${theme}&density=${density}`);
+    const frame = page.getByTestId("task-panel-frame");
+    const panel = frame.getByTestId("agent-run-panel");
+    const summary = panel.getByText("Replaced the fixed minimum width", { exact: false });
+    await expect(summary).toBeVisible();
+    await page.evaluate(async () => {
+      const { useAppStore } = await import("/tests/e2e/prompt-field-runtime.ts");
+      useAppStore.setState(state => ({ settings: { ...state.settings, messageFontSize: 20 } }));
+      await document.fonts.ready;
+    });
+    await expect(summary).toHaveCSS("font-size", "13px");
+    const action = panel.getByRole("button", { name: lang === "en" ? "Full summary" : "전체 요약" });
+    expect((await frame.boundingBox())!.width).toBe(width);
+    const pr = panel.getByRole("button", { name: /#612/ });
+    const heading = panel.getByRole("heading", { name: lang === "en" ? "Result" : "결과" });
+    const center = (box: { y: number; height: number }) => box.y + box.height / 2;
+    expect(Math.abs(center((await pr.boundingBox())!) - center((await heading.boundingBox())!))).toBeLessThanOrEqual(1);
+    const preview = await summary.boundingBox();
+    expect((await action.boundingBox())!.y).toBeLessThan(preview!.y);
+    await action.press("Enter");
+    await expect(summary).toHaveCSS("font-size", "13px");
+    expect((await summary.boundingBox())!.height).toBeGreaterThan(preview!.height);
+    await panel.getByRole("button", { name: lang === "en" ? "Collapse summary" : "요약 접기" }).press("Space");
+    const details = panel.getByRole("button", { name: lang === "en" ? "Run details" : "실행 세부 정보" });
+    const agents = frame.getByTestId("task-section-subagents");
+    const edges = [];
+    const met = panel.getByRole("button", { name: lang === "en" ? "Met criteria (2)" : "충족한 조건 2개" });
+    for (const button of [met, details, agents]) {
+      const arrow = button.locator("svg").last();
+      const box = (await arrow.boundingBox())!;
+      const row = (await button.boundingBox())!;
+      expect(Math.abs(box.y + box.height / 2 - row.y - row.height / 2)).toBeLessThanOrEqual(1);
+      expect(Math.abs(box.x + box.width - row.x - row.width)).toBeLessThanOrEqual(1);
+      edges.push(box.x);
+      await button.press("Enter");
+      await expect(button).toHaveAttribute("aria-expanded", "true");
+      await button.press("Space");
+    }
+    expect(Math.max(...edges) - Math.min(...edges)).toBeLessThanOrEqual(1);
+    expect(await panel.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  });
+}

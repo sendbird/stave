@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { TaskDisclosure } from "@/components/session/TaskDisclosure";
+import { ChevronRight, ListTree } from "lucide-react";
 import * as stylex from "@stylexjs/stylex";
+import { disclosureChevron } from "@/components/aui/recipes/disclosure-chevron";
 import { Button } from "@/components/aui/components/Button";
 import { Meter } from "@/components/aui/components/Meter";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
@@ -22,7 +24,6 @@ export function TaskStageProgress(props: {
   onToggle: () => void;
 }) {
   const { t } = useTranslation("session");
-  const Mark = props.expanded ? ChevronDown : ChevronRight;
   return (
     <div className={sx(styles.row)}>
       <div className={sx(styles.track)}>
@@ -31,7 +32,7 @@ export function TaskStageProgress(props: {
       </div>
       <Button variant="quiet" size="xs" iconOnly aria-expanded={props.expanded}
         aria-label={t("taskPanel.stageList")} onClick={props.onToggle}>
-        <Mark aria-hidden />
+        <ChevronRight aria-hidden className={sx(disclosureChevron.base, props.expanded && disclosureChevron.openQuarter)} />
       </Button>
     </div>
   );
@@ -51,7 +52,6 @@ export function TaskCriteria(props: {
   const unverified = props.lines.filter((line) => line.status === "unverified").length;
   const met = total - unmet - unverified;
   const label = t("taskPanel.criteria", { met, unmet, unverified });
-  const Mark = expanded ? ChevronDown : ChevronRight;
   return (
     <>
       <div className={sx(styles.row)}>
@@ -61,7 +61,7 @@ export function TaskCriteria(props: {
         </div>
         <Button variant="quiet" size="xs" iconOnly aria-expanded={expanded}
           aria-label={t("taskPanel.criteriaList")} onClick={() => setExpanded(!expanded)}>
-          <Mark aria-hidden />
+          <ChevronRight aria-hidden className={sx(disclosureChevron.base, expanded && disclosureChevron.openQuarter)} />
         </Button>
       </div>
       {expanded ? props.children : null}
@@ -80,13 +80,10 @@ export function TaskRunDetails({ children, required }: { children: ReactNode; re
   const { t } = useTranslation("session");
   const [expanded, setExpanded] = useState(false);
   if (required) return children;
-  const Mark = expanded ? ChevronDown : ChevronRight;
   return (
     <>
-      <Button variant="quiet" size="xs" xstyle={runStyles.disclosureSummary} aria-expanded={expanded}
-        onClick={() => setExpanded(!expanded)}>
-        <Mark aria-hidden />{t("taskPanel.runDetails")}
-      </Button>
+      <TaskDisclosure icon={ListTree} label={t("taskPanel.runDetails")} expanded={expanded}
+        onToggle={() => setExpanded(!expanded)} />
       {expanded ? children : null}
     </>
   );
