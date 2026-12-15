@@ -43,6 +43,22 @@ describe("getWorkspaceLeadingAttentionKind", () => {
 });
 
 describe("buildCollapsedWorkspaceEntries", () => {
+  test("global rail order and shortcuts put pins from every repository first", () => {
+    const repositories = ["a", "b"].map((name) => ({
+      repositoryPath: `/tmp/${name}`,
+      repositoryName: name,
+      workspaces: [
+        { id: `${name}-default`, name, isDefault: true },
+        { id: `${name}-pinned`, name, isDefault: false, pinned: true },
+      ],
+      workspacePathById: {},
+      activeWorkspaceId: "",
+      isCurrent: false,
+    }));
+    const expected = ["a-pinned", "b-pinned", "a-default", "b-default"];
+    expect(buildCollapsedWorkspaceEntries({ repositories, activeWorkspaceId: "" }).map((entry) => entry.workspaceId)).toEqual(expected);
+    expect(buildVisibleWorkspaceShortcutTargets({ collapsed: true, collapsedByRepositoryPath: {}, repositories }).map((entry) => entry.workspaceId)).toEqual(expected);
+  });
   test("marks the first workspace of each later repository for collapsed separators", () => {
     const entries = buildCollapsedWorkspaceEntries({
       activeWorkspaceId: "ws-3",
@@ -1009,7 +1025,7 @@ describe("workspace progress task tree", () => {
   });
 });
 
-test("sidebar keeps status order, puts pins first within a status and ignores history order", () => {
+test("sidebar orders tasks by status and activity independently of Task History pins and order", () => {
   const base = { provider: "codex" as const, archivedAt: null };
   const tasks = [
     { ...base, id: "new", title: "Newest", updatedAt: "2026-11-17" },
@@ -1025,15 +1041,15 @@ test("sidebar keeps status order, puts pins first within a status and ignores hi
   expect(buildWorkspaceProgressTaskItems({
     tasks, openTaskTabIds: ["new", "pinned", "reopened", "approval", "archived", "child"],
     messagesByTask: { approval: [approvalMessage] } as never,
-  }).map(task => task.taskId)).toEqual(["approval", "pinned", "new", "reopened"]);
+  }).map(task => task.taskId)).toEqual(["approval", "new", "pinned", "reopened"]);
 });
 
 describe("compact workspace task rows", () => {
-  const row = (taskId: string, status: "idle" | "running" | "waiting-approval" = "idle", pinned = false) =>
-    ({ taskId, title: taskId, status, providerId: "codex" as const, ...(pinned ? { pinned } : {}) });
+  const row = (taskId: string, status: "idle" | "running" | "waiting-approval" = "idle") =>
+    ({ taskId, title: taskId, status, providerId: "codex" as const });
   const none = new Set<string>();
 
-  test("an idle workspace with nothing unread or pinned stays one line", () => {
+  test("an idle workspace with nothing unread stays one line", () => {
     expect(selectCompactWorkspaceTaskRows({ items: [row("a"), row("b")], unreadTaskIds: none, expanded: false }))
       .toEqual({ rows: [], hiddenCount: 0 });
   });
@@ -1047,10 +1063,10 @@ describe("compact workspace task rows", () => {
     expect(expanded).toEqual({ rows: items, hiddenCount: 0 });
   });
 
-  test("running, attention and pinned tasks expand the workspace up to the row limit", () => {
-    const items = [row("ask", "waiting-approval"), row("r1", "running"), row("r2", "running"), row("pin", "idle", true), row("idle")];
+  test("running and attention tasks expand the workspace up to the row limit", () => {
+    const items = [row("ask", "waiting-approval"), row("r1", "running"), row("r2", "running"), row("idle")];
     const compact = selectCompactWorkspaceTaskRows({ items, unreadTaskIds: none, expanded: false });
-    expect(compact.rows.map(item => item.taskId)).toEqual(["ask", "r1", "r2", "pin"].slice(0, WORKSPACE_TASK_ROW_LIMIT));
+    expect(compact.rows.map(item => item.taskId)).toEqual(["ask", "r1", "r2"]);
     expect(compact.hiddenCount).toBe(items.length - compact.rows.length);
     expect(WORKSPACE_TASK_ROW_LIMIT).toBeLessThanOrEqual(3);
   });

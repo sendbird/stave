@@ -27,6 +27,8 @@ import { useDelegatedWorkspaceLinks } from "./useDelegatedWorkspaceLinks";
 type Repository = RepositorySidebarCollapsedRepositoryView;
 export type NestedSidebarWorkspace = NestedWorkspaceEntry<RepositorySidebarWorkspaceView>;
 
+const isWorkspacePinned = (item: RepositorySidebarWorkspaceView) => Boolean(item.pinned);
+
 const EMPTY_TREES = new Map<string, DelegatedWorkspaceTree>();
 
 export function useDelegatedWorkspaceNesting(args: { repositories: readonly Repository[]; visibleRepositories: readonly Repository[] }) {
@@ -47,13 +49,14 @@ export function useDelegatedWorkspaceNesting(args: { repositories: readonly Repo
       items: repository.workspaces,
       tree: treeByRepositoryPath.get(repository.repositoryPath) ?? { parentById: new Map(), linkById: new Map() },
       collapsedById,
+      isPromoted: isWorkspacePinned,
     }),
   ])), [args.visibleRepositories, collapsedById, treeByRepositoryPath]);
   /** Repositories with their rows in display order, collapsed children left out: the rail and shortcuts follow it. */
   const displayRepositories = useMemo(() => args.repositories.map((repository) => {
     const tree = treeByRepositoryPath.get(repository.repositoryPath);
     if (!tree || tree.parentById.size === 0) return repository;
-    return { ...repository, workspaces: flattenDelegatedWorkspaceTree({ items: repository.workspaces, tree, collapsedById }).map((entry) => entry.item) };
+    return { ...repository, workspaces: flattenDelegatedWorkspaceTree({ items: repository.workspaces, tree, collapsedById, isPromoted: isWorkspacePinned }).map((entry) => entry.item) };
   }), [args.repositories, collapsedById, treeByRepositoryPath]);
   const toggle = useCallback((workspaceId: string) => {
     setCollapsedById((current) => ({ ...current, [workspaceId]: !current[workspaceId] }));
@@ -87,7 +90,7 @@ export function topLevelReorderSteps(args: {
   const topLevel = args.entries.filter((entry) => entry.depth === 0);
   const index = topLevel.findIndex((entry) => entry.item.id === args.workspaceId);
   const neighbour = topLevel[index + (args.direction === "up" ? -1 : 1)];
-  if (index < 0 || !neighbour) return null;
+  if (index < 0 || !neighbour || Boolean(topLevel[index]?.item.pinned) !== Boolean(neighbour.item.pinned)) return null;
   const from = args.workspaces.findIndex((workspace) => workspace.id === args.workspaceId);
   const to = args.workspaces.findIndex((workspace) => workspace.id === neighbour.item.id);
   if (from < 0 || to < 0) return null;

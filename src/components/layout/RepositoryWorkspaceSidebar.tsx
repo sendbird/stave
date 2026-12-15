@@ -19,6 +19,7 @@ import {
   Radar,
   Archive,
   PanelLeft,
+  Pin,
   Plus,
   Rocket,
   Rows2,
@@ -45,6 +46,8 @@ import {
   filterRepositorySidebarRepositories,
   buildVisibleWorkspaceShortcutTargets,
   getWorkspaceShortcutLabel,
+  hasPinnedWorkspace,
+  prioritizePinned,
   WORKSPACE_SHORTCUT_COUNT,
   type RepositorySidebarAttentionAlert,
   type RepositorySidebarCollapsedRepositoryView,
@@ -115,6 +118,19 @@ import {
   WorkspaceRowMenuScope,
   type SidebarRowMenuEntry,
 } from "./sidebar-row-menus";
+
+function toggleWorkspacePin(workspaceId: string) {
+  const { settings, updateSettings } = useAppStore.getState();
+  const ids = settings.sidebarPinnedWorkspaceIds;
+  updateSettings({
+    patch: {
+      sidebarPinnedWorkspaceIds: ids.includes(workspaceId)
+        ? ids.filter((id) => id !== workspaceId)
+        : [...ids, workspaceId],
+    },
+  });
+}
+
 type RepositorySidebarView = RepositorySidebarCollapsedRepositoryView;
 type ArchiveTarget = { id: string; name: string; confirmedArchive: WorkspaceArchiveConfirmation };
 /**
@@ -184,6 +200,7 @@ export function RepositoryWorkspaceSidebar(args: {
     workspaceSidebarItemDisplayMode,
     sidebarShowBridgeView,
     sidebarNavView,
+    sidebarPinnedWorkspaceIds,
     defaultBranch,
     repositoryWorkspaceInitCommand,
     repositoryUseRootNodeModulesSymlink,
@@ -224,6 +241,7 @@ export function RepositoryWorkspaceSidebar(args: {
         state.layout.workspaceSidebarItemDisplayMode,
         state.settings.sidebarShowBridgeView,
         state.settings.sidebarNavView,
+        state.settings.sidebarPinnedWorkspaceIds,
         state.defaultBranch,
         (state.repositoryPath
           ? state.recentRepositories.find(
@@ -265,7 +283,8 @@ export function RepositoryWorkspaceSidebar(args: {
   const highestAttentionByWorkspaceId = useBridgeAttention((snapshot) => snapshot.highestAttentionByWorkspaceId);
   const attentionItemsByWorkspaceId = useBridgeAttention((snapshot) => snapshot.attentionItemsByWorkspaceId);
   const isWorkQueueView = sidebarNavView === "work-queue";
-  const repositories = useMemo(() => {
+  const registryOrder = useMemo<RepositorySidebarView[]>(() => {
+    const pinnedIds = new Set(sidebarPinnedWorkspaceIds);
     const rememberedCurrentRepository = currentRepositoryPath
       ? recentRepositories.find(
           (repository) => repository.repositoryPath === currentRepositoryPath,
@@ -280,6 +299,7 @@ export function RepositoryWorkspaceSidebar(args: {
           workspaces: workspaces.map((workspace) => ({
             id: workspace.id,
             name: workspace.name,
+            pinned: pinnedIds.has(workspace.id),
             isDefault: Boolean(workspaceDefaultById[workspace.id]),
             branch: workspaceBranchById[workspace.id],
           })),
@@ -299,6 +319,7 @@ export function RepositoryWorkspaceSidebar(args: {
           workspaces: repository.workspaces.map((workspace) => ({
             id: workspace.id,
             name: workspace.name,
+            pinned: pinnedIds.has(workspace.id),
             isDefault: Boolean(repository.workspaceDefaultById[workspace.id]),
             branch: repository.workspaceBranchById[workspace.id],
           })),
@@ -327,10 +348,22 @@ export function RepositoryWorkspaceSidebar(args: {
     currentRepositoryName,
     currentRepositoryPath,
     recentRepositories,
+    sidebarPinnedWorkspaceIds,
     workspaceBranchById,
     workspaceDefaultById,
     workspacePathById,
     workspaces, i18n.resolvedLanguage]);
+  const pinnedRepositoryPaths = useMemo(
+    () => new Set(registryOrder.filter(hasPinnedWorkspace).map((repository) => repository.repositoryPath)),
+    [registryOrder],
+  );
+  const repositories = useMemo(() => prioritizePinned(
+    registryOrder,
+    (repository) => pinnedRepositoryPaths.has(repository.repositoryPath),
+  ).map((repository) => ({
+    ...repository,
+    workspaces: prioritizePinned(repository.workspaces, (workspace) => Boolean(workspace.pinned)),
+  })), [registryOrder, pinnedRepositoryPaths]);
   const visibleRepositories = useMemo(
     () =>
       filterRepositorySidebarRepositories({
@@ -510,13 +543,11 @@ export function RepositoryWorkspaceSidebar(args: {
   useSortableListMonitor({
     isListMatch: (listId) => listId === REPOSITORY_SORTABLE_LIST_ID,
     onReorder: ({ sourceId, targetId, closestEdge }) => {
-      const fromIndex = repositories.findIndex(
-        (repository) => repository.repositoryPath === sourceId,
-      );
-      const targetIndex = repositories.findIndex(
-        (repository) => repository.repositoryPath === targetId,
-      );
-      if (fromIndex < 0 || targetIndex < 0) {
+      const fromIndex = repositories.findIndex((repository) => repository.repositoryPath === sourceId);
+      const targetIndex = repositories.findIndex((repository) => repository.repositoryPath === targetId);
+      const source = repositories[fromIndex];
+      const target = repositories[targetIndex];
+      if (!source || !target || pinnedRepositoryPaths.has(sourceId) !== pinnedRepositoryPaths.has(targetId)) {
         return;
       }
       const destinationIndex = getReorderDestinationIndex({
@@ -529,14 +560,15 @@ export function RepositoryWorkspaceSidebar(args: {
         return;
       }
       const direction = destinationIndex > fromIndex ? "down" : "up";
-      const steps = Math.abs(destinationIndex - fromIndex);
+      const sourceRegistryIndex = registryOrder.findIndex((repository) => repository.repositoryPath === sourceId);
+      const destinationRegistryIndex = registryOrder.findIndex((repository) => repository.repositoryPath === repositories[destinationIndex]?.repositoryPath);
+      const steps = Math.abs(destinationRegistryIndex - sourceRegistryIndex);
       for (let step = 0; step < steps; step += 1) {
         moveRepositoryInList({ repositoryPath: sourceId, direction });
       }
-      const repositoryName = repositories[fromIndex]?.repositoryName ?? i18n.t("workspace:repositoryWorkspaceSidebar.repositoryFallbackName");
       setReorderAnnouncement(
         i18n.t("workspace:repositoryWorkspaceSidebar.movedToPosition", {
-          name: repositoryName,
+          name: source.repositoryName || i18n.t("workspace:repositoryWorkspaceSidebar.repositoryFallbackName"),
           position: destinationIndex + 1,
           total: repositories.length,
         }),
@@ -549,17 +581,16 @@ export function RepositoryWorkspaceSidebar(args: {
     isListMatch: (listId) => listId.startsWith(WORKSPACE_SORTABLE_LIST_PREFIX),
     onReorder: ({ listId, sourceId, targetId, closestEdge }) => {
       const repositoryPath = listId.slice(WORKSPACE_SORTABLE_LIST_PREFIX.length);
-      const repository = repositories.find((item) => item.repositoryPath === repositoryPath);
+      const repository = registryOrder.find((item) => item.repositoryPath === repositoryPath);
       if (!repository) {
         return;
       }
-      const fromIndex = repository.workspaces.findIndex(
-        (workspace) => workspace.id === sourceId,
-      );
-      const targetIndex = repository.workspaces.findIndex(
-        (workspace) => workspace.id === targetId,
-      );
-      if (fromIndex < 0 || targetIndex < 0) {
+      const topLevel = (nesting.entriesByRepositoryPath.get(repositoryPath) ?? []).filter((entry) => entry.depth === 0);
+      const fromIndex = topLevel.findIndex((entry) => entry.item.id === sourceId);
+      const targetIndex = topLevel.findIndex((entry) => entry.item.id === targetId);
+      const source = topLevel[fromIndex]?.item;
+      const target = topLevel[targetIndex]?.item;
+      if (!source || !target || source.pinned !== target.pinned) {
         return;
       }
       const destinationIndex = getReorderDestinationIndex({
@@ -572,24 +603,19 @@ export function RepositoryWorkspaceSidebar(args: {
         return;
       }
       const direction = destinationIndex > fromIndex ? "down" : "up";
-      const steps = Math.abs(destinationIndex - fromIndex);
+      const sourceRegistryIndex = repository.workspaces.findIndex((workspace) => workspace.id === sourceId);
+      const destinationRegistryIndex = repository.workspaces.findIndex((workspace) => workspace.id === topLevel[destinationIndex]?.item.id);
+      const steps = Math.abs(destinationRegistryIndex - sourceRegistryIndex);
       for (let step = 0; step < steps; step += 1) {
-        moveWorkspaceInRepositoryList({
-          repositoryPath,
-          workspaceId: sourceId,
-          direction,
-        });
+        moveWorkspaceInRepositoryList({ repositoryPath, workspaceId: sourceId, direction });
       }
-      const workspaceName = repository.workspaces[fromIndex]?.name ?? i18n.t("workspace:repositoryWorkspaceSidebar.workspaceFallbackName");
-      // Positions count top-level rows; nested rows follow their parent.
-      const topLevelIds = new Set((nesting.entriesByRepositoryPath.get(repositoryPath) ?? []).filter((entry) => entry.depth === 0).map((entry) => entry.item.id));
-      const moved = repository.workspaces.filter((workspace) => workspace.id !== sourceId);
-      moved.splice(destinationIndex, 0, repository.workspaces[fromIndex]!);
       setReorderAnnouncement(
         i18n.t("workspace:repositoryWorkspaceSidebar.movedToPosition", {
-          name: workspaceName,
-          position: moved.slice(0, destinationIndex + 1).filter((workspace) => topLevelIds.size === 0 || topLevelIds.has(workspace.id)).length,
-          total: topLevelIds.size || repository.workspaces.length,
+          name: source.isDefault
+            ? i18n.t("workspace:repositoryWorkspaceSidebar.default")
+            : source.name || i18n.t("workspace:repositoryWorkspaceSidebar.workspaceFallbackName"),
+          position: destinationIndex + 1,
+          total: topLevel.length,
         }),
       );
       suppressNextRowClick();
@@ -883,6 +909,7 @@ export function RepositoryWorkspaceSidebar(args: {
                             })
                           }
                           data-testid={`collapsed-workspace-${entry.workspaceId}`}
+                          aria-description={entry.pinned ? tI18n("workspace:workspaceSidebarRows.pinned") : undefined}
                           {...workspaceRowLabelProps(rowId, i18n.t("workspace:repositoryWorkspaceSidebar.accessibility.openWorkspace", { value1: entry.workspaceName }))}
                         >
                           <WorkspaceLeadingStatusIcon
@@ -1063,8 +1090,10 @@ export function RepositoryWorkspaceSidebar(args: {
                         collapsedByRepositoryPath[repository.repositoryPath] ?? false;
                       const repositoryBusy =
                         busyRepositoryPath === repository.repositoryPath;
-                      const repositoryReorderingDisabled =
-                        repositoryBusy || repositories.length < 2;
+                      const rawRepository = registryOrder.find((item) => item.repositoryPath === repository.repositoryPath) ?? repository;
+                      const repositoryPinned = pinnedRepositoryPaths.has(repository.repositoryPath);
+                      const reorderGroupSize = repositoryPinned ? pinnedRepositoryPaths.size : repositories.length - pinnedRepositoryPaths.size;
+                      const repositoryReorderingDisabled = repositoryBusy || reorderGroupSize < 2;
                       // Kickoff and New workspace stay as hover buttons; the `⋯` menu holds the
                       // rest, and a right-click on the row offers all of them.
                       const projectMoreEntries: SidebarRowMenuEntry[] = [
@@ -1200,14 +1229,16 @@ export function RepositoryWorkspaceSidebar(args: {
                                           if (
                                             currentIndex < 0 ||
                                             nextIndex < 0 ||
-                                            nextIndex >= repositories.length
+                                            nextIndex >= repositories.length ||
+                                            pinnedRepositoryPaths.has(repositories[nextIndex]!.repositoryPath) !== repositoryPinned
                                           ) {
                                             return;
                                           }
-                                          moveRepositoryInList({
-                                            repositoryPath: repository.repositoryPath,
-                                            direction,
-                                          });
+                                          const rawIndex = registryOrder.indexOf(rawRepository);
+                                          const rawTarget = registryOrder.findIndex((item) => item.repositoryPath === repositories[nextIndex]?.repositoryPath);
+                                          for (let step = 0; step < Math.abs(rawIndex - rawTarget); step += 1) {
+                                            moveRepositoryInList({ repositoryPath: repository.repositoryPath, direction });
+                                          }
                                           setReorderAnnouncement(
                                             i18n.t("workspace:repositoryWorkspaceSidebar.movedToPosition", {
                                               name: repository.repositoryName,
@@ -1473,6 +1504,7 @@ export function RepositoryWorkspaceSidebar(args: {
                                             <div
                                               data-workspace-item={workspace.id}
                                               data-active={isActive ? "" : undefined}
+                                              data-workspace-pinned={workspace.pinned ? "" : undefined}
                                               data-workspace-depth={entry.depth}
                                               data-workspace-parent={entry.parentId ?? undefined}
                                               className={sx(
@@ -1486,6 +1518,8 @@ export function RepositoryWorkspaceSidebar(args: {
                                                 <WorkspaceRowMenuScope
                                                   workspaceId={workspace.id}
                                                   workspaceName={workspace.name}
+                                                  pinned={Boolean(workspace.pinned)}
+                                                  onTogglePin={() => toggleWorkspacePin(workspace.id)}
                                                   isDefault={workspace.isDefault}
                                                   branch={workspaceBranchById[workspace.id]}
                                                   repositoryPath={repository.repositoryPath}
@@ -1561,11 +1595,12 @@ export function RepositoryWorkspaceSidebar(args: {
                                                           : undefined
                                                       }
                                                       aria-description={
-                                                        !workspaceReorderingDisabled
-                                                          ? tI18n("workspace:repositoryWorkspaceSidebar.useAltPlusArrowUpOrArrow")
-                                                          : entry.parentId
-                                                            ? tI18n("workspace:repositoryWorkspaceSidebar.nesting.childOf", { parent: repository.workspaces.find((candidate) => candidate.id === entry.parentId)?.name ?? "" })
-                                                            : undefined
+                                                        [
+                                                          workspace.pinned && tI18n("workspace:workspaceSidebarRows.pinned"),
+                                                          !workspaceReorderingDisabled
+                                                            ? tI18n("workspace:repositoryWorkspaceSidebar.useAltPlusArrowUpOrArrow")
+                                                            : entry.parentId && tI18n("workspace:repositoryWorkspaceSidebar.nesting.childOf", { parent: repository.workspaces.find((candidate) => candidate.id === entry.parentId)?.name ?? "" }),
+                                                        ].filter(Boolean).join(" ") || undefined
                                                       }
                                                       className={sx(
                                                         repositorySidebarStyles.workspaceOpen,
@@ -1607,7 +1642,7 @@ export function RepositoryWorkspaceSidebar(args: {
                                                           event.stopPropagation();
                                                           const direction = event.key === "ArrowUp" ? "up" : "down";
                                                           // Past the neighbouring top-level row, skipping rows nested elsewhere.
-                                                          const move = topLevelReorderSteps({ entries: nestedEntries, workspaces: repository.workspaces, workspaceId: workspace.id, direction });
+                                                          const move = topLevelReorderSteps({ entries: nestedEntries, workspaces: rawRepository.workspaces, workspaceId: workspace.id, direction });
                                                           if (!move) return;
                                                           for (let step = 0; step < move.steps; step += 1) {
                                                             moveWorkspaceInRepositoryList({ repositoryPath: repository.repositoryPath, workspaceId: workspace.id, direction });
@@ -1704,6 +1739,9 @@ export function RepositoryWorkspaceSidebar(args: {
                                                           </span>
                                                         );
                                                       })()}
+                                                      {workspace.pinned ? (
+                                                        <Pin className={sx(repositorySidebarStyles.workspacePinIcon)} aria-hidden="true" />
+                                                      ) : null}
                                                     </div>
                                                   </WorkspaceHoverPreviewTooltip>
                                                   {entry.descendantCount > 0 ? (

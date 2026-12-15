@@ -439,11 +439,9 @@ for (const density of ["regular", "compact"] as const) {
     await expect(paneMenu).toHaveCSS("height", `${xs}px`);
     await expect(paneMenu).toHaveCSS("width", `${xs}px`);
     const task = page.locator('[data-workspace-progress-task="task-a"]').locator("..");
-    for (const name of ["Pin Chrome fixture", "Read actions for Chrome fixture"]) {
-      const action = task.getByRole("button", { name, exact: true });
-      await expect(action).toHaveCSS("height", `${xs}px`);
-      await expect(action).toHaveCSS("width", `${xs}px`);
-    }
+    const readAction = task.getByRole("button", { name: "Read actions for Chrome fixture", exact: true });
+    await expect(readAction).toHaveCSS("height", `${xs}px`);
+    await expect(readAction).toHaveCSS("width", `${xs}px`);
     await expect(page.getByRole("button", { name: /^Thinking ·/ })).toHaveCSS("height", `${sm}px`);
     await expect(page.locator("[data-composer-tray-trigger]")).toHaveCSS("height", `${sm}px`);
 

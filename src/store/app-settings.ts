@@ -151,6 +151,7 @@ export interface AppSettings extends WorkspaceKickoffSettings {
    * value — the sidebar reopens in whatever you last switched to.
    */
   sidebarNavView: SidebarNavView;
+  sidebarPinnedWorkspaceIds: string[];
   /**
    * Bridge View's board: every open task as an agent with its subagents (the
    * default), workspace cards, or one table of every open task.
@@ -731,6 +732,7 @@ export const defaultSettings: AppSettings = {
   sidebarShowAgents: true,
   sidebarShowAiUsage: true,
   sidebarNavView: "projects",
+  sidebarPinnedWorkspaceIds: [],
   bridgeBoardLayout: "tree",
   workQueueSettleOnMerge: true,
   workQueueSettleAfterDays: DEFAULT_WORKSPACE_SETTLE_AFTER_DAYS,

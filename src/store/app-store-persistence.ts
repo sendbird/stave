@@ -402,6 +402,10 @@ export function createAppStorePersistenceOptions() {
       state.settings.sidebarNavView = normalizeSidebarNavView(
         raw.sidebarNavView,
       );
+      const storedWorkspacePins: unknown = raw.sidebarPinnedWorkspaceIds;
+      state.settings.sidebarPinnedWorkspaceIds = Array.isArray(storedWorkspacePins)
+        ? [...new Set(storedWorkspacePins.filter((id): id is string => typeof id === "string" && id.length > 0))]
+        : defaultSettings.sidebarPinnedWorkspaceIds;
       state.settings.bridgeBoardLayout = normalizeBridgeBoardLayout(
         raw.bridgeBoardLayout,
       );

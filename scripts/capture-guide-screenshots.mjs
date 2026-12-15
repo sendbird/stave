@@ -676,6 +676,10 @@ const SHOTS = [
     async capture({ page, locale, file, t }) {
       await openApp(page, locale);
       await page.locator('[data-message-id="a1"]').waitFor();
+      const workspace = page.locator(`[data-workspace-item="${WORKSPACE_IDS.login}"]`);
+      await workspace.locator("[data-workspace-row-focus]").click({ button: "right" });
+      await page.getByRole("menuitem", { name: await t("workspace:workspaceSidebarRows.pin"), exact: true }).click();
+      await workspace.locator("svg.lucide-pin").waitFor();
       await openRightPanel(page, "information", await t("workspace:workspaceInformationPanel.todos"));
       await quietChrome(page);
       await save(page, null, file);
