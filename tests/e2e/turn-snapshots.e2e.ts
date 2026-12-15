@@ -177,3 +177,43 @@ for (const [lang, width] of [["en", 800], ["ko", 800], ["en", 390], ["ko", 390]]
     await page.screenshot({ path: `/tmp/gap-h6/no-snapshot-row-${lang}-${width}.png` });
   });
 }
+
+test("restore and undo win over an older focus read that finishes last", async ({ page }) => {
+  await page.goto(fixture);
+  const restore = page.getByRole("button", { name: "Restore files to before this turn", exact: true });
+  const undo = page.getByRole("button", { name: "Undo restore", exact: true });
+  await expect(restore).toBeVisible();
+
+  const delayFocus = () => page.evaluate(async () => {
+    const api = window.api!.turnSnapshots!;
+    const list = api.list;
+    api.list = async (args) => {
+      api.list = list;
+      const snapshot = await list(args);
+      await new Promise<void>((resolve) => {
+        window.addEventListener("release-focus-read", () => resolve(), { once: true });
+      });
+      return snapshot;
+    };
+    window.dispatchEvent(new Event("focus"));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    if (api.list !== list) throw new Error("Focus did not start a read");
+  });
+  const release = () => page.evaluate(async () => {
+    window.dispatchEvent(new Event("release-focus-read"));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  });
+
+  await delayFocus();
+  await restore.click();
+  await page.getByRole("button", { name: "Keep conversation, restore files" }).click();
+  await expect(undo).toBeVisible();
+  await release();
+  await expect(undo).toBeVisible();
+
+  await delayFocus();
+  await undo.click();
+  await expect(undo).toHaveCount(0);
+  await release();
+  await expect(undo).toHaveCount(0);
+});

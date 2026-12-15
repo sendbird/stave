@@ -10,9 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { useAppStore } from "@/store/app.store";
 import { getRestoreConversationBeforeTurnPlan, restoreConversationBeforeTurn } from "@/store/turn-file-conversation";
 import { resolveTurnFileAction } from "./turn-file-action-availability";
-import { TURN_FILE_RESTORE_EVENT, useTurnSnapshotCatalog, useTurnSnapshotCatalogView } from "./turn-snapshot-catalog";
-
-const announceRestore = () => window.dispatchEvent(new Event(TURN_FILE_RESTORE_EVENT));
+import { refreshAfterRestore, useTurnSnapshotCatalog, useTurnSnapshotCatalogView } from "./turn-snapshot-catalog";
 
 /** The host resolves the task's worktree and makes every mutation decision. */
 export function TurnFileActions(props: { taskId: string; messageId: string; variant?: "inline" | "preview" }) {
@@ -49,9 +47,9 @@ export function TurnFileActions(props: { taskId: string; messageId: string; vari
         }
       }
       const result = await window.api!.turnSnapshots!.restore({ workspaceId, taskId: props.taskId, turnId });
-      if (!result.ok) { announceRestore(); setDetail(i18n.t(`session:turnFiles.${result.reason ?? "unavailable"}`)); return; }
+      refreshAfterRestore(workspaceId, props.taskId);
+      if (!result.ok) { setDetail(i18n.t(`session:turnFiles.${result.reason ?? "unavailable"}`)); return; }
       filesRestored = true;
-      announceRestore();
       if (rollback) {
         const conversation = await restoreConversationBeforeTurn(props);
         if (!conversation.ok) {
@@ -116,7 +114,7 @@ export function UndoFileRestore(props: { taskId: string }) {
     setBusy(true);
     try {
       const result = await window.api!.turnSnapshots!.undo({ workspaceId, taskId: props.taskId });
-      announceRestore();
+      refreshAfterRestore(workspaceId, props.taskId);
       if (result.ok) toast.success(i18n.t("session:turnFiles.undone"));
       else toast.error(i18n.t(`session:turnFiles.${result.reason ?? "unavailable"}`));
     } catch { toast.error(i18n.t("session:turnFiles.failed")); }
