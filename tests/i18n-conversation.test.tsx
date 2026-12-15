@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { applyAppLocale, i18n } from "@/i18n";
 import { UserInputCard } from "@/components/ai-elements/user-input-card";
-import { formatSystemEventDisplay } from "@/components/session/system-event-display";
+import { formatSystemEventDisplay } from "@/lib/session/system-event-display";
 import { isCodeDiffSummarySystemEvent, isSubagentProgressSystemEvent } from "@/components/session/chat-panel.utils";
 import { getAgentDisplayName, getAgentDisplayDescription } from "@/lib/agents/display";
 import { getBuiltinAgent } from "@/lib/agents/starters";

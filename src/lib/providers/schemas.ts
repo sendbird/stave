@@ -179,7 +179,7 @@ const ToolStateSchema = z.union([
   z.literal("output-error"),
 ]);
 
-/** An epoch-ms moment a runtime observed; see `tool.startedAt`. */
+/** Provider timestamp or runtime observation in epoch ms; see `tool.startedAt`. */
 const ObservedAtSchema = z.number().nonnegative();
 
 const ToolEventSchema = z.object({

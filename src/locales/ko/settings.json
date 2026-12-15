@@ -1435,7 +1435,7 @@
     "sourcedFromTheRepositoryCHANGELOGMd": "이 빌드에 포함된 저장소 CHANGELOG.md에서 가져왔습니다."
   },
   "settingsDialogDeveloperSection": {
-    "staveTargetsTheCodexAppServer": "최근 App Server 스키마 확인에는 Codex CLI `0.165.0`을 사용했습니다. 최소 필수 버전을 뜻하지 않습니다. 이전 바이너리의 기존 기능은 유지하며, 새 제어 기능은 선택한 런타임이 지원할 때만 켜집니다. 이 필드에서 Stave가 사용할 실행 파일을 선택합니다.",
+    "staveTargetsTheCodexAppServer": "최근 App Server 스키마 확인에는 Codex CLI `0.177.4`를 사용했습니다. 최소 필수 버전을 뜻하지 않습니다. 이전 바이너리의 기존 기능은 유지하며, 새 제어 기능은 선택한 런타임이 지원할 때만 켜집니다. 이 필드에서 Stave가 사용할 실행 파일을 선택합니다.",
     "useThisWhenTheShellClaude": "셸의 `claude` 인증 상태가 Stave 도구 패널과 다르거나 한 기기에 Claude가 여러 개 설치되어 있을 때 사용합니다.",
     "copiedToClipboard": "{{value1}} 항목을 클립보드에 복사했습니다.",
     "failedToCopy": "{{value1}} 항목을 복사하지 못했습니다.",

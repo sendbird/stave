@@ -1,6 +1,6 @@
 /**
  * Claude side of MCP App views (MCP Apps UI extension), against
- * `@anthropic-ai/claude-agent-sdk` 0.3.312:
+ * `@anthropic-ai/claude-agent-sdk` 0.3.346:
  *
  * - `query.mcpServerStatus()` lists each server's tools with the MCP Apps
  *   members of their `_meta` (`ui.resourceUri`, `ui.visibility`, the

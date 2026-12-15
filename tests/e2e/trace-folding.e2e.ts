@@ -29,6 +29,7 @@ async function openTranscript(page: Page, options: {
   settings?: { showInterimMessages?: boolean; chatStreamingEnabled?: boolean };
   /** A second interim message between the reads and the late step. */
   secondInterim?: boolean;
+  writeLoss?: boolean;
   running?: boolean;
   query?: string;
   width?: number;
@@ -45,8 +46,8 @@ async function openTranscript(page: Page, options: {
   const message: ChatMessage = {
     id: messageId,
     role: "assistant",
-    providerId: "codex",
-    model: "gpt-6.2-sol",
+    providerId: options.writeLoss ? "claude-code" : "codex",
+    model: options.writeLoss ? "sonnet" : "gpt-6.2-sol",
     content: `${interim}\n${answer}`,
     startedAt: "2026-11-22T10:00:00Z",
     ...(options.running ? { isStreaming: true } : { completedAt: "2026-11-22T10:01:30Z" }),
@@ -56,7 +57,8 @@ async function openTranscript(page: Page, options: {
       ...(options.secondInterim ? [{ type: "text" as const, text: secondInterim }] : []),
       tool("late", "input-available"),
       tool("failed", "output-error"),
-      { type: "text", text: `${answer}\n\n${"Result detail. ".repeat(600)}` },
+      { type: "text", text: options.writeLoss ? answer : `${answer}\n\n${"Result detail. ".repeat(600)}` },
+      ...(options.writeLoss ? [{ type: "system_event" as const, content: "Claude transcript writes lost." }] : []),
     ],
   };
   await page.evaluate((message) => {
@@ -211,6 +213,29 @@ for (const { lang, theme, width } of [
   { lang: "en", theme: "light", width: 1000 },
   { lang: "ko", theme: "dark", width: 360 },
 ]) {
+  test(`Claude write loss stays below the answer at ${width}px in ${lang}/${theme}`, async ({ page }) => {
+    const message = await openTranscript(page, { writeLoss: true, query: `?lang=${lang}&theme=${theme}`, width });
+    const header = message.locator('button[data-trace-anchor="header"]');
+    const warning = message.getByRole("status").filter({ hasText: lang === "ko" ? "디스크 공간" : "disk space" });
+    await expect(header).toHaveAttribute("aria-expanded", "false");
+    await expect(warning).toBeVisible();
+    await expect(message.getByText(answer, { exact: true })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const box = await warning.boundingBox();
+    const reply = await message.getByText(answer, { exact: true }).boundingBox();
+    expect(box!.y).toBeGreaterThan(reply!.y + reply!.height);
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+    expect(await warning.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+    for (const expanded of ["true", "false"]) {
+      await header.click();
+      await expect(header).toHaveAttribute("aria-expanded", expanded);
+      await expect(warning).toBeVisible();
+      await expect(message.getByText(/disk space|디스크 공간/)).toHaveCount(1);
+      await expect(message).not.toContainText("Claude transcript writes lost.");
+    }
+  });
+
   test(`a finished turn lists its interim messages between the folded history and the reply at ${width}px in ${lang}/${theme}`, async ({ page }) => {
     const message = await openTranscript(page, {
       settings: { showInterimMessages: true },

@@ -9,6 +9,8 @@ input, with the queue of messages waiting to send beneath it. The details —
 every row the turn reported — open inline under that line, in a floating card
 over the chat, or in the right rail's Task panel, under its **Activity** tab.
 
+Codex tool durations use the start and finish times reported by the server when available. If Claude reports a disk space or quota problem, a warning below the answer says whether messages, settings or both may be missing. The warning stays visible when you collapse the turn history. Free up space before resuming. A successful answer can still be incomplete in Claude’s saved history.
+
 ## When To Use It
 
 - Glance at the run line while writing the next prompt: what is running, the

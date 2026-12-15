@@ -1614,6 +1614,16 @@ describe("resolveClaudeAgentProgressSummaries", () => {
 });
 
 describe("buildClaudeQueryOptions", () => {
+  test("delivers inline settings over stdin only for the pinned CLI", () => {
+    for (const claudeExecutablePath of ["", "/tmp/bin/claude"]) {
+      const args = { cwd: workspaceRoot, claudeExecutablePath, model: "sonnet", abortController: new AbortController() };
+      const delivery = claudeExecutablePath ? "argv" : "initialize";
+      expect(buildClaudeQueryOptions(args).settingsDelivery).toBe(delivery);
+      expect(buildClaudeQueryOptions({ ...args, secondaryReadOnly: true }).settingsDelivery).toBe(delivery);
+      expect(buildClaudeReadOnlyPromptOptions(args).settingsDelivery).toBe(delivery);
+    }
+  });
+
   test("uses adaptive thinking for Opus 5.5 even with a saved legacy mode", () => {
     for (const model of ["claude-opus-5-5", "claude-opus-5-5[1m]"]) {
       for (const claudeThinkingMode of ["disabled", "enabled", "adaptive"] as const) {

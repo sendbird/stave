@@ -1445,7 +1445,7 @@
     "sourcedFromTheRepositoryCHANGELOGMd": "Sourced from the repository CHANGELOG.md bundled with this build."
   },
   "settingsDialogDeveloperSection": {
-    "staveTargetsTheCodexAppServer": "The latest App Server schema check used Codex CLI `0.165.0`. This is not a minimum required version. Existing features remain available on older binaries, and new controls are limited to the selected runtime's capabilities. This field selects the binary Stave uses.",
+    "staveTargetsTheCodexAppServer": "The latest App Server schema check used Codex CLI `0.177.4`. This is not a minimum required version. Existing features remain available on older binaries, and new controls are limited to the selected runtime's capabilities. This field selects the binary Stave uses.",
     "useThisWhenTheShellClaude": "Use this when the shell `claude` auth state and Stave's Tooling panel disagree, or when multiple Claude installs exist on the same machine.",
     "copiedToClipboard": "{{value1}} copied to clipboard.",
     "failedToCopy": "Failed to copy {{value1}}.",

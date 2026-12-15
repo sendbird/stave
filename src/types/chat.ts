@@ -258,9 +258,9 @@ export interface ToolUsePart extends MessagePartBase {
     "input-streaming" | "input-available" | "output-available" | "output-error";
   elapsedSeconds?: number;
   /**
-   * When the runtime first saw the call and first saw it finished (ISO). Absent
-   * when the runtime did not observe it, including every call saved before
-   * runtimes stamped tool events; nothing fills it in from another clock.
+   * Tool start and completion as ISO strings. Codex prefers server timestamps
+   * and falls back to local runtime observations. Claude uses local observations.
+   * Replay leaves missing times unset.
    */
   startedAt?: string;
   completedAt?: string;

@@ -2,7 +2,21 @@ import { i18n } from "@/i18n/runtime";
 import { buildProviderOutputTruncationDisplay } from "@/lib/truncation-visibility";
 import { formatProviderErrorDisplay } from "@/lib/providers/error-display";
 
+const CLAUDE_WRITE_LOSS_COPY = {
+  // i18n-ignore: stored runtime marker
+  "Claude transcript and settings writes lost.": "session:systemEvent.claudeWritesLost",
+  // i18n-ignore: stored runtime marker
+  "Claude settings writes lost.": "session:systemEvent.claudeSettingsLost",
+  // i18n-ignore: stored runtime marker
+  "Claude transcript writes lost.": "session:systemEvent.claudeTranscriptLost",
+} as const;
+
+export function isClaudeWriteLoss(content: string): boolean {
+  return Object.hasOwn(CLAUDE_WRITE_LOSS_COPY, content.trim());
+}
+
 const SYSTEM_EVENT_COPY = {
+  ...CLAUDE_WRITE_LOSS_COPY,
   // i18n-ignore: canonical provider compaction markers; presentation only
   "Compacting conversation context": "session:systemEvent.compacting",
   // i18n-ignore: canonical provider compaction markers; presentation only
@@ -21,7 +35,9 @@ const SYSTEM_EVENT_COPY = {
 
 export function formatSystemEventDisplay(content: string): string {
   const normalized = content.trim().replace(/…$/, "");
-  const key = SYSTEM_EVENT_COPY[normalized as keyof typeof SYSTEM_EVENT_COPY];
+  const key = Object.hasOwn(SYSTEM_EVENT_COPY, normalized)
+    ? SYSTEM_EVENT_COPY[normalized as keyof typeof SYSTEM_EVENT_COPY]
+    : undefined;
   // i18n-ignore: canonical runtime markers; never rewrite the stored transcript
   if (normalized === "Sending request to model") return i18n.t("session:systemEvent.sending");
   // i18n-ignore: canonical runtime marker

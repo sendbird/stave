@@ -1,4 +1,5 @@
 import { i18n } from "@/i18n/runtime";
+import { formatSystemEventDisplay } from "@/lib/session/system-event-display";
 import {
   buildAssistantTrace,
   joinReasoningText,
@@ -168,7 +169,7 @@ function stepsFromAssistantMessage(
         }));
         break;
       case "system":
-        steps.push(textStep({ id: key(entry.id), kind: "note", text: entry.part.content }));
+        steps.push(textStep({ id: key(entry.id), kind: "note", text: formatSystemEventDisplay(entry.part.content) }));
         break;
     }
   }

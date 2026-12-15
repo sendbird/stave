@@ -1,19 +1,15 @@
 import type { BridgeEvent } from "./types";
 
 /**
- * When each tool call of one turn started and finished, as the runtime saw it.
- *
- * Neither provider reports these times itself, and the renderer cannot stamp
- * them: it folds events in batches, reads a buffered stream after a reload,
- * and replays saved events, so its clock says when an event was *processed*,
- * not when the call ran. The runtime handles each provider message as it
- * arrives, which makes this the one place an observed time is honest.
+ * Record each tool call's start and finish using provider timestamps when
+ * available and local observation times otherwise. The renderer may process
+ * events much later in a batch or during replay.
  *
  * Both runtimes create one recorder per turn and pass every event they emit
  * through `stamp`:
  *
- * - `tool` events carry `startedAt` — the first time this `toolUseId` was
- *   seen — on every emission, so a call announced as input-streaming, then
+ * - `tool` events carry the first recorded `startedAt` for this `toolUseId`
+ *   on every emission, so a call announced as input-streaming, then
  *   input-available, then output-available keeps one start.
  * - The first terminal observation (`tool` in `output-available` /
  *   `output-error`, or a non-partial `tool_result`) fixes `completedAt`, and
@@ -24,7 +20,12 @@ import type { BridgeEvent } from "./types";
  * was never seen gets an end only; nothing is back-filled.
  */
 export interface ToolTimingRecorder {
+  observe: (id: string, start: unknown, end?: unknown) => void;
   stamp: (event: BridgeEvent) => BridgeEvent;
+}
+
+function validTime(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 8_640_000_000_000_000;
 }
 
 const TERMINAL_TOOL_STATES = new Set(["output-available", "output-error"]);
@@ -34,6 +35,7 @@ export function createToolTimingRecorder(
 ): ToolTimingRecorder {
   const startedAtById = new Map<string, number>();
   const completedAtById = new Map<string, number>();
+  const reportedEnds = new Map<string, number>();
 
   const recordStart = (id: string, provided: number | undefined) => {
     const known = startedAtById.get(id);
@@ -45,12 +47,24 @@ export function createToolTimingRecorder(
   const recordEnd = (id: string, provided: number | undefined) => {
     const known = completedAtById.get(id);
     if (known !== undefined) return known;
-    const value = provided ?? now();
+    const start = startedAtById.get(id);
+    const candidate = provided ?? reportedEnds.get(id);
+    reportedEnds.delete(id);
+    const value = candidate !== undefined && (start === undefined || candidate >= start)
+      ? candidate
+      : Math.max(start ?? 0, now());
     completedAtById.set(id, value);
     return value;
   };
 
   return {
+    observe(id, start, end) {
+      if (!id || completedAtById.has(id)) return;
+      if (validTime(start) && validTime(end) && end < start) return;
+      if (validTime(start)) recordStart(id, start);
+      // Don't close a row until its terminal event actually arrives.
+      if (validTime(end) && !reportedEnds.has(id)) reportedEnds.set(id, end);
+    },
     stamp(event) {
       if (event.type === "tool") {
         const id = event.toolUseId;

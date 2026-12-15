@@ -1,5 +1,6 @@
 import { formatNumber } from "@/i18n/format";
 import { i18n } from "@/i18n/runtime";
+import { formatSystemEventDisplay } from "@/lib/session/system-event-display";
 import type {
   ProviderId,
   RateLimitsSnapshotResponse,
@@ -201,7 +202,7 @@ function summarizeMessageActivity(message: ChatMessage) {
   for (let index = message.parts.length - 1; index >= 0; index -= 1) {
     const part = message.parts[index];
     if (part?.type === "system_event" && part.content.trim()) {
-      return boundActivityText(part.content);
+      return boundActivityText(formatSystemEventDisplay(part.content));
     }
     if (part?.type === "tool_use") {
       return boundActivityText(
