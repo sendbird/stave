@@ -16,6 +16,7 @@ export const SavedTurnStartSchema = z.object({
   unattended: z.boolean().optional(),
   freshSession: z.boolean().optional(),
   managedTask: z.boolean().optional(),
+  hostPromptInstructions: z.string().optional(),
   agentRunStage: z.object({ agentRunId: Id, stageId: Id, attempt: z.number().int().min(1) }).strict().optional(),
 }).strict();
 export type SavedTurnStart = z.infer<typeof SavedTurnStartSchema>;

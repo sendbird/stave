@@ -77,7 +77,9 @@ async function main() {
   assert.ok(automationTurn);
   let clock = new Date("2026-11-17T00:00:00.000Z");
   let fire: (() => void) | null = null;
-  const wakeDeps = { persistence: store, getTaskSupervisionSnapshot, runSupervisedTurn, now: () => new Date(clock),
+  const wakeDeps = { persistence: store, getTaskSupervisionSnapshot,
+    runSupervisedTurn: (args: Parameters<typeof runSupervisedTurn>[0]) => runSupervisedTurn({ ...args, hostPromptInstructions: "Fixture host policy" }),
+    now: () => new Date(clock),
     setInterval: ((callback: () => void) => { fire = callback; return 1; }) as unknown as typeof globalThis.setInterval, clearInterval: (() => {}) as typeof globalThis.clearInterval };
   const wakeUps = createWakeUpRuntime(wakeDeps);
   const wakeUp = await wakeUps.create({ workspaceId: "workspace", taskId: wakeTask, prompt: "Check back.", trigger: { kind: "schedule", schedule: { every: 1, unit: "hours" } }, maxOccurrences: null, expiresAt: null });
@@ -97,6 +99,7 @@ async function main() {
   // Rows a boot must not try again: one older than a day, one a boot already tried.
   const saved = store.turnAdmission.read();
   const template = saved.find(row => row.args.turnId === wakeTurn)!;
+  assert.equal(template.hostPromptInstructions, "Fixture host policy");
   store.turnAdmission.write([...saved,
     { ...template, args: { ...template.args, turnId: "expired-turn" }, queuedAt: new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString() },
     { ...template, args: { ...template.args, turnId: "exhausted-turn" }, attempts: 1 }]);
@@ -118,6 +121,7 @@ async function main() {
     requestCredentials: async () => ({ credentials: undefined }),
     resumeQueuedProviderTurn: async (args) => {
       started.push(args.turnId!);
+      if (args.turnId === wakeTurn) assert.equal(args.hostPromptInstructions, "Fixture host policy");
       // The automation's start fails after its row was read, as a credential or gate error would.
       if (args.turnId === automationTurn) throw new Error("fixture start failure");
       return resumeQueuedProviderTurn(args);

@@ -404,10 +404,9 @@ export function buildLegacyPromptWithHistoryReplay(
   return { prompt: joinCanonicalPromptSections(sections), historyReplay };
 }
 
-type CanonicalPromptSection = {
-  kind: "workspace" | "context" | "input";
-  text: string;
-};
+type CanonicalPromptSection =
+  | { kind: "workspace" | "input"; text: string }
+  | { kind: "context"; text: string; group: "handoff" | "history" | "evidence"; identity: string; retrieved?: CanonicalRetrievedContextPart };
 
 export function joinCanonicalPromptSections(sections: CanonicalPromptSection[]) {
   return sections.map(({ text }) => text).join("\n\n");
@@ -449,8 +448,11 @@ export function buildCanonicalPromptSections(args: {
       args.includeSkillContext !== false,
   );
   const sections: CanonicalPromptSection[] = [];
-  const append = (kind: CanonicalPromptSection["kind"], ...lines: string[]) => {
+  const append = (kind: "workspace" | "input", ...lines: string[]) => {
     sections.push({ kind, text: lines.join("\n\n") });
+  };
+  const appendEvidence = (identity: string, ...lines: string[]) => {
+    sections.push({ kind: "context", group: "evidence", identity, text: lines.join("\n\n") });
   };
   if (args.request.workspaceId || args.request.taskId) {
     append(
@@ -477,9 +479,17 @@ export function buildCanonicalPromptSections(args: {
   // starting or coming back reads what the task settled before the
   // conversation that led there.
   if (sendsHandoffRecord && handoffRecordPart) {
-    append("context", "[Task Handoff Record]", handoffRecordPart.content);
+    sections.push({
+      kind: "context", group: "handoff", identity: "handoff",
+      // i18n-ignore: model-facing conversation replay marker
+      text: `[Task Handoff Record]\n\n${handoffRecordPart.content}`,
+    });
   }
-  if (historyPlan) append("context", "[Task Shared Context]", historyPlan.text);
+  if (historyPlan) sections.push({
+    kind: "context", group: "history", identity: "history",
+    // i18n-ignore: model-facing conversation replay marker
+    text: `[Task Shared Context]\n\n${historyPlan.text}`,
+  });
 
   args.request.contextParts.forEach((part) => {
     if (part === handoffRecordPart) {
@@ -494,8 +504,8 @@ export function buildCanonicalPromptSections(args: {
     }
 
     if (part.type === "file_context") {
-      append(
-        "context",
+      appendEvidence(
+        `file:${part.filePath}`,
         "[Selected File Context]",
         `file: ${part.filePath}`,
         `language: ${part.language}`,
@@ -508,8 +518,8 @@ export function buildCanonicalPromptSections(args: {
     }
 
     if (part.type === "image_context") {
-      append(
-        "context",
+      appendEvidence(
+        `image:${part.label}`,
         "[Image Attachment]",
         `label: ${part.label}`,
         "The label is a display name, not a filesystem path. Do not resolve it against the working directory or search for a file with that name. Inspect the supplied image input; if unavailable, report that instead of substituting a local file.",
@@ -525,15 +535,15 @@ export function buildCanonicalPromptSections(args: {
       if (args.includeSkillContext === false || part.skills.length === 0) {
         return;
       }
-      append(
-        "context",
+      appendEvidence(
+        "skill_invocation",
         "[Activated Skills]",
         "These skills are already activated by Stave via `$skill` tokens.",
         "Run their instructions directly in this turn instead of calling provider-native Skill tools for the same slug.",
       );
       for (const skill of part.skills) {
-        append(
-          "context",
+        appendEvidence(
+          `skill:${skill.id}`,
           `name: ${skill.name}`,
           `slug: ${skill.slug}`,
           `scope: ${skill.scope}`,
@@ -545,13 +555,10 @@ export function buildCanonicalPromptSections(args: {
       return;
     }
 
-    append(
-      "context",
-      "[Retrieved Context]",
-      `source: ${part.sourceId}`,
-      part.title ? `title: ${part.title}` : "title: (none)",
-      part.content,
-    );
+    sections.push({
+      kind: "context", group: "evidence", identity: `retrieved:${part.sourceId}`, retrieved: part,
+      text: ["[Retrieved Context]", `source: ${part.sourceId}`, part.title ? `title: ${part.title}` : "title: (none)", part.content].join("\n\n"),
+    });
   });
 
   const trimmedInput = args.request.input.content.trim();

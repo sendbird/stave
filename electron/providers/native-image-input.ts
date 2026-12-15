@@ -15,7 +15,7 @@ import {
   nativeImageMimeTypeFromPath,
   type NativeImageMimeType,
 } from "../../src/lib/providers/native-image-capability";
-import { dedupeRetrievedContextForSession } from "./retrieved-context-dedup";
+import { dedupeRetrievedContextForSession, invalidateInlineContextForSession } from "./retrieved-context-dedup";
 import { buildCodexStructuredTurnPrompt } from "./codex-turn-context";
 
 // The renderer labels a sent image with the same checks (attachment delivery).
@@ -389,6 +389,7 @@ export async function prepareCodexImageAwareTurnInput(args: {
   hasEmbeddedStaveLocalMcp: boolean;
   structuredContext?: boolean;
   instructionRefresh?: string | null;
+  hostPromptInstructions?: string;
   model?: string;
   request: (method: string, params: unknown) => Promise<unknown>;
 }) {
@@ -412,6 +413,7 @@ export async function prepareCodexImageAwareTurnInput(args: {
         activeResumeSessionId: args.activeResumeSessionId,
         includeImageData: imageInput.includeImageData,
         instructionRefresh: args.instructionRefresh,
+        hostPromptInstructions: args.hostPromptInstructions,
       })
     : null;
   if (structured) {
@@ -422,7 +424,12 @@ export async function prepareCodexImageAwareTurnInput(args: {
       turnPrompt: structured.prompt,
       instructionRefreshTransport: args.instructionRefresh && structured.additionalContext ? "structured" as const : null,
       nativeImageItems: imageInput.nativeImageItems,
-      commitRetrievedContextDedup: () => {},
+      commitRetrievedContextDedup: () => {
+        if (structured.additionalContext) invalidateInlineContextForSession({
+          taskId: args.taskId?.trim() || filteredConversation?.taskId,
+          activeResumeSessionId: args.activeResumeSessionId,
+        });
+      },
     };
   }
 

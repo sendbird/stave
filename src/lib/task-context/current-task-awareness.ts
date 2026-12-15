@@ -320,6 +320,21 @@ const HANDOFF_PROCEDURE_LINES = [
   "6. The plan file must describe ONLY the handoff sub-task and the context needed to execute it. Do NOT copy the source workspace's plan, notes, or todos verbatim — the source workspace's plan stays in the source. Cite the source by `workspaceId`/`taskId` when helpful.",
 ];
 
+// These constants contain only Stave-authored prose. The provider can
+// recognize the exact value without trusting a caller's source ID or title.
+// i18n-ignore: model-facing context metadata
+export const STAVE_WORKSPACE_GUIDANCE_TITLE = "Stave Workspace Guidance";
+export const STAVE_WORKSPACE_GUIDANCE_CONTENT = [
+  "Workspace Conventions:",
+  ...WORKSPACE_CONVENTION_LINES,
+  "",
+  "Token Budget Guidance:",
+  ...TOKEN_BUDGET_LINES,
+  "",
+  "Handoff procedure:",
+  ...HANDOFF_PROCEDURE_LINES,
+].join("\n");
+
 export type CurrentTaskAwarenessArgs = {
   workspaceId: string;
   workspaceName?: string | null;
@@ -372,17 +387,6 @@ export function buildCurrentTaskAwarenessRetrievedContextParts(
       : []),
   ].join("\n");
 
-  const guidanceContent = [
-    "Workspace Conventions:",
-    ...WORKSPACE_CONVENTION_LINES,
-    "",
-    "Token Budget Guidance:",
-    ...TOKEN_BUDGET_LINES,
-    "",
-    "Handoff procedure:",
-    ...HANDOFF_PROCEDURE_LINES,
-  ].join("\n");
-
   const workspaceInformationLines = buildWorkspaceInformationDetailLines(
     args.workspaceInformation,
   );
@@ -402,9 +406,8 @@ export function buildCurrentTaskAwarenessRetrievedContextParts(
     {
       type: "retrieved_context",
       sourceId: STAVE_WORKSPACE_GUIDANCE_SOURCE_ID,
-      // i18n-ignore: model-facing context metadata and instructions
-      title: "Stave Workspace Guidance",
-      content: guidanceContent,
+      title: STAVE_WORKSPACE_GUIDANCE_TITLE,
+      content: STAVE_WORKSPACE_GUIDANCE_CONTENT,
     },
     {
       type: "retrieved_context",

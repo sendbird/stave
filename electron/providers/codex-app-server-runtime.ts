@@ -2109,6 +2109,7 @@ export async function streamCodexWithAppServer(
         conversation: args.conversation,
         structuredContext,
         instructionRefresh,
+        hostPromptInstructions: args.hostPromptInstructions,
         activeResumeSessionId: resumedThreadId,
         taskId: args.taskId,
         hasEmbeddedStaveLocalMcp,

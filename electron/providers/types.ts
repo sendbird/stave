@@ -66,6 +66,8 @@ export interface StreamTurnArgs {
    * above: never part of the renderer IPC schema.
    */
   agentRunStage?: AgentRunStageIdentity;
+  /** Stave-authored turn rules from the supervisor. Never accepted from renderer or Local MCP input. */
+  hostPromptInstructions?: string;
   /**
    * The task is driven by another task (a delegated run or a Local MCP
    * caller), not by the user. Host-owned, set with `agentRunStage`: a run's

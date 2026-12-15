@@ -88,20 +88,36 @@ export const AGENT_RUN_TURN_REASONS = Object.keys(TURN_REASON_LINES) as AgentRun
 const STAGE_TURN_CLOSING = `Before this turn ends, report completed work with \`${AGENT_RUN_TOOL_NAMES.report}\`. Use \`${AGENT_RUN_TOOL_NAMES.block}\` only for a prerequisite you cannot obtain. If waiting on checks, a review, a time or a helper, call \`${AGENT_RUN_TOOL_NAMES.wait}\` and end the turn. Stave resumes on the event. Do not ask a question you cannot get answered.`;
 const ACTION_TURN_CLOSING =
   "Commit your fix before this turn ends. Stave pushes the branch and watches the checks again afterwards; this turn reports no stage. Do not ask a question you cannot get answered.";
+const CHECKS_REPAIR_VERIFY =
+  "Commit the finished fix first, then rerun every required inherited host check on that committed revision with `stave_run_workspace_script`. Use one frozen script from each check below, or every script of a check marked \"all must pass\"; every required check must return verified: true before you end the turn. Shell test output does not replace these host checks. If a check fails, fix the cause, commit again and rerun it. If the check cannot run, explain the blocker without claiming verification.";
+const CHECKS_REPAIR_NO_REPORT =
+  "Do not call `stave_report_stage`, `stave_block_stage` or `stave_wait_for_event` for this action repair turn. End the turn after the repair and its host checks; Stave resumes the action.";
+export const AGENT_RUN_REPLY_CLOSING =
+  "This is the user's reply in the current stage. Handle it once and report the stage using the reporting tools. If it is only a clarification, answer it and keep the stage blocked on the missing decision. Do not restart or repeat the original assignment.";
 
 function checksRepairClosing(aggregate: AgentRunAggregate): string {
   const criteria = inheritedWorkspaceCheckCriteria(aggregate);
   return [
     ACTION_TURN_CLOSING,
     ...(criteria.length ? [
-      "Commit the finished fix first, then rerun every required inherited host check on that committed revision with `stave_run_workspace_script`. Use one frozen script from each check below, or every script of a check marked \"all must pass\"; every required check must return verified: true before you end the turn. Shell test output does not replace these host checks. If a check fails, fix the cause, commit again and rerun it. If the check cannot run, explain the blocker without claiming verification.",
+      CHECKS_REPAIR_VERIFY,
       ...criteria.map((criterion) => {
         const all = workspaceCheckMode(criterion) === "all";
         const scripts = criterion.scriptIds?.map((id) => `\`${id}\``).join(all ? " and " : " or ") ?? "its frozen configured script";
         return `- ${criterion.text}: ${scripts}${all && criterion.scriptIds?.length ? " (all must pass)" : ""}`;
       }),
-      "Do not call `stave_report_stage`, `stave_block_stage` or `stave_wait_for_event` for this action repair turn. End the turn after the repair and its host checks; Stave resumes the action.",
+      CHECKS_REPAIR_NO_REPORT,
     ] : []),
+  ].join("\n");
+}
+
+/** Only host-authored control text. Stage names, criteria and reports stay in the briefing data. */
+export function buildAgentRunHostPromptInstructions(aggregate: AgentRunAggregate, reason: AgentRunTurnReason): string {
+  if (reason !== "repair-checks") return `${AGENT_RUN_REPLY_LANGUAGE_RULE}\n${STAGE_TURN_CLOSING}`;
+  return [
+    AGENT_RUN_REPLY_LANGUAGE_RULE,
+    ACTION_TURN_CLOSING,
+    ...(inheritedWorkspaceCheckCriteria(aggregate).length ? [CHECKS_REPAIR_VERIFY, CHECKS_REPAIR_NO_REPORT] : []),
   ].join("\n");
 }
 

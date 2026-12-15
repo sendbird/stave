@@ -58,6 +58,7 @@ export async function runSupervisedTurn(args: {
   /** Extra provider options, such as the permissions an agent run's consent sets. */
   runtimeOptions?: ProviderRuntimeOptions;
   retrievedContextParts?: CanonicalRetrievedContextPart[];
+  hostPromptInstructions?: string;
   initialContext?: AgentRunInitialContext;
   /** The stage attempt an agent run turn reports for; mints its agent run grant. */
   agentRunStage?: AgentRunStageIdentity;
@@ -110,6 +111,7 @@ export async function runSupervisedTurn(args: {
     ...(args.retrievedContextParts
       ? { retrievedContextParts: args.retrievedContextParts }
       : {}),
+    ...(args.hostPromptInstructions ? { hostPromptInstructions: args.hostPromptInstructions } : {}),
     ...(args.agentRunStage ? { agentRunStage: args.agentRunStage } : {}),
     ...(args.agentRunPrompt ? { agentRunPrompt: args.agentRunPrompt } : {}),
     ...(args.freshSession ? { freshSession: true } : {}),

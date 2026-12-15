@@ -3562,6 +3562,8 @@ describe("primary write run workspace checks", () => {
     h.endTurn("turn-1"); await h.tick();
     expect(h.current(id).stageId).toBe("watch");
     expect(h.runCalls[1]?.prompt).toContain("stave_run_workspace_script");
+    expect(h.runCalls[1]?.hostPromptInstructions).toContain("Do not call `stave_report_stage`");
+    expect(h.runCalls[1]?.hostPromptInstructions).not.toContain("Tests pass");
     await expect(h.runtime.reportStage({ agentRunKey: "key-turn-2", report: { summary: "Cannot self-complete an action" } })).rejects.toThrow();
     await expect(h.runtime.blockStage({ agentRunKey: "key-turn-2", block: { missing: "Cannot replace host action state", kind: "environment" } })).rejects.toThrow();
     h.grants.set("fake-repair", { ...h.grants.get("key-turn-2")!, turnId: "unrelated-turn" });

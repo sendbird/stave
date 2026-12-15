@@ -125,7 +125,8 @@ export function createHostTurnAdmission(store: SqliteStore, options: { now?: () 
       recoveryPending.delete(id);
       starts.set(id, { args: savedArgs, priority, state: "queued", queuedAt: previous?.queuedAt ?? new Date(now()).toISOString(),
         ...(previous?.attempts ? { attempts: previous.attempts } : {}), hostTask: args.admissionOwner === "host-task",
-        unattended: Boolean(args.unattendedAutomation), freshSession: args.freshSession, managedTask: args.managedTask, agentRunStage: args.agentRunStage });
+        unattended: Boolean(args.unattendedAutomation), freshSession: args.freshSession, managedTask: args.managedTask, agentRunStage: args.agentRunStage,
+        hostPromptInstructions: args.hostPromptInstructions });
       try {
         // Hold the running notification until the durable dispatch claim.
         await gate.acquire({ turnId: id, taskId: args.taskId, priority }, usageLimitResume
@@ -197,7 +198,8 @@ export function createHostTurnAdmission(store: SqliteStore, options: { now?: () 
         if (!workspaceId || !taskId || !handlers.taskExists({ workspaceId, taskId })) { forget(id); await notify(row, "taskMissing"); continue; }
         try {
           await handlers.start({ ...row.args, admissionPriority: row.priority, admissionOwner: "host-task",
-            freshSession: row.freshSession, managedTask: row.managedTask, agentRunStage: row.agentRunStage }, row.unattended ?? false);
+            freshSession: row.freshSession, managedTask: row.managedTask, agentRunStage: row.agentRunStage,
+            hostPromptInstructions: row.hostPromptInstructions }, row.unattended ?? false);
         } catch (error) {
           console.error("[turn-admission] queued turn recovery failed", { turnId: id, error: String(error) });
           // Only a start that never reached admission is still ours to drop.
