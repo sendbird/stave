@@ -1,11 +1,8 @@
-import { afterEach, expect, jest, test } from "bun:test";
+import { afterEach, expect, jest, spyOn, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import {
-  collectRecentCodexSessionFiles,
-  readCodexSessionMeta,
-} from "../electron/host-service/codex-native-session-files";
+import * as sessionFiles from "../electron/host-service/codex-native-session-files";
 import { createNativeSessionDiscovery } from "../electron/host-service/native-session-discovery";
 import type { TerminalSessionEntry } from "../electron/host-service/terminal-session-entry";
 
@@ -34,10 +31,10 @@ test("reads only the first record, including long UTF-8 headers and an untermina
   const line = header(id, Date.now());
   for (const content of [line, line + "\r\n" + "x".repeat(100000)]) {
     writeFileSync(filePath, content);
-    expect(readCodexSessionMeta({ filePath })?.nativeSessionId).toBe(id);
+    expect(sessionFiles.readCodexSessionMeta({ filePath })?.nativeSessionId).toBe(id);
   }
   writeFileSync(filePath, "incomplete\n" + line);
-  expect(readCodexSessionMeta({ filePath })).toBeNull();
+  expect(sessionFiles.readCodexSessionMeta({ filePath })).toBeNull();
 });
 
 test("filters old candidates and orders nested files by modification time", () => {
@@ -49,7 +46,8 @@ test("filters old candidates and orders nested files by modification time", () =
     utimesSync(file, 100 + i, 100 + i);
     return file;
   });
-  expect(collectRecentCodexSessionFiles({ rootPath, earliestMtimeMs: 101000 })).toEqual([files[2], files[1]]);
+  const filesByTime = sessionFiles.collectRecentCodexSessionFiles({ rootPath, earliestMtimeMs: 101000 });
+  expect(filesByTime.map((file) => file.filePath)).toEqual([files[2], files[1]]);
 });
 
 test("a first launch discovers a late session directory without two tabs claiming the same id", () => {
@@ -68,6 +66,73 @@ test("a first launch discovers a late session directory without two tabs claimin
     writeFileSync(path.join(root, "new.jsonl"), header("fresh", startedAtMs));
     jest.advanceTimersByTime(1000);
     expect([...sessions.values()].map((entry) => entry.nativeSessionId).filter(Boolean)).toEqual(["fresh"]);
+  } finally {
+    for (const entry of sessions.values()) entry.disposeNativeSessionDiscovery?.();
+  }
+});
+
+test("pending tabs share one scan per home and stop polling when closed", () => {
+  jest.useFakeTimers();
+  const homes = [createHome(), createHome()];
+  const sessions = new Map<string, TerminalSessionEntry>();
+  const discovery = createNativeSessionDiscovery({ sessions });
+  const scan = spyOn(sessionFiles, "collectRecentCodexSessionFiles");
+  const startedAtMs = Date.now();
+  try {
+    for (let i = 0; i < 13; i++) {
+      const sessionId = String(i);
+      sessions.set(sessionId, { nativeSessionId: null, closing: false } as TerminalSessionEntry);
+      discovery.startCodexNativeSessionDiscovery({
+        sessionId, cwd: process.cwd(), startedAtMs, codexHome: homes[i === 12 ? 1 : 0],
+      });
+    }
+    for (const [i, home] of homes.entries()) {
+      const root = path.join(home, "sessions");
+      mkdirSync(root);
+      writeFileSync(path.join(root, "session.jsonl"), header("home-" + i, startedAtMs));
+    }
+    scan.mockClear();
+    jest.advanceTimersByTime(500);
+    expect(sessions.get("12")?.nativeSessionId).toBe("home-1");
+    expect(sessions.get("0")?.nativeSessionId).toBe("home-0");
+    expect(scan).toHaveBeenCalledTimes(2);
+    discovery.releaseNativeSessionClaims("0");
+    jest.advanceTimersByTime(500);
+    expect(sessions.get("1")?.nativeSessionId).toBe("home-0");
+    expect(scan).toHaveBeenCalledTimes(3);
+    for (const entry of sessions.values()) entry.disposeNativeSessionDiscovery?.();
+    jest.advanceTimersByTime(1000);
+    expect(scan).toHaveBeenCalledTimes(3);
+  } finally {
+    for (const entry of sessions.values()) entry.disposeNativeSessionDiscovery?.();
+    scan.mockRestore();
+  }
+});
+
+test("a shared scan keeps each tab's lookback and retries incomplete headers", () => {
+  jest.useFakeTimers();
+  const codexHome = createHome();
+  const sessions = new Map<string, TerminalSessionEntry>();
+  const discovery = createNativeSessionDiscovery({ sessions });
+  const now = Date.now();
+  try {
+    for (const [sessionId, startedAtMs] of [["new", now], ["old", now - 20000]] as const) {
+      sessions.set(sessionId, { nativeSessionId: null, closing: false } as TerminalSessionEntry);
+      discovery.startCodexNativeSessionDiscovery({ sessionId, cwd: process.cwd(), startedAtMs, codexHome });
+    }
+    const root = path.join(codexHome, "sessions");
+    mkdirSync(root);
+    const old = path.join(root, "old.jsonl");
+    const fresh = path.join(root, "new.jsonl");
+    writeFileSync(old, header("earlier", now - 20000));
+    utimesSync(old, new Date(now - 20000), new Date(now - 20000));
+    writeFileSync(fresh, "{");
+    jest.advanceTimersByTime(500);
+    expect(sessions.get("new")?.nativeSessionId).toBeNull();
+    expect(sessions.get("old")?.nativeSessionId).toBe("earlier");
+    writeFileSync(fresh, header("later", now));
+    jest.advanceTimersByTime(500);
+    expect(sessions.get("new")?.nativeSessionId).toBe("later");
   } finally {
     for (const entry of sessions.values()) entry.disposeNativeSessionDiscovery?.();
   }

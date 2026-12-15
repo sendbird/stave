@@ -345,6 +345,41 @@ export function createNativeSessionDiscovery(args: {
     void scan();
   }
 
+  type Candidates = ReturnType<typeof collectRecentCodexSessionFiles>;
+  type Metadata = ReturnType<typeof readCodexSessionMeta>;
+  type Poll = (files: Candidates, metadata: Map<string, Metadata>) => void;
+  const codexPolls = new Map<string, {
+    timer: ReturnType<typeof setInterval>;
+    waiters: Map<Poll, number>;
+  }>();
+
+  // Share one directory walk and one read per candidate within a poll only.
+  // A later poll must see newly created files and completed partial headers.
+  function joinCodexPoll(rootPath: string, earliest: number, poll: Poll) {
+    let group = codexPolls.get(rootPath);
+    if (!group) {
+      const waiters = new Map<Poll, number>();
+      const timer = setInterval(() => {
+        const files = collectRecentCodexSessionFiles({
+          rootPath,
+          earliestMtimeMs: Math.min(...waiters.values()),
+        });
+        const metadata = new Map<string, Metadata>();
+        for (const scan of waiters.keys()) scan(files, metadata);
+      }, CODEX_SESSION_DISCOVERY_POLL_MS);
+      group = { timer, waiters };
+      codexPolls.set(rootPath, group);
+    }
+    group.waiters.set(poll, earliest);
+    return () => {
+      group.waiters.delete(poll);
+      if (!group.waiters.size) {
+        clearInterval(group.timer);
+        codexPolls.delete(rootPath);
+      }
+    };
+  }
+
   function startCodexNativeSessionDiscovery(args: {
     sessionId: string;
     cwd: string;
@@ -357,7 +392,7 @@ export function createNativeSessionDiscovery(args: {
     }
 
     const sessionsRoot = path.join(args.codexHome || path.join(homedir(), ".codex"), "sessions");
-    // The CLI may create its sessions directory after the first poll.
+    const earliest = args.startedAtMs - CODEX_SESSION_DISCOVERY_LOOKBACK_MS;
 
     const targetCwd = normalizeSessionCwd(args.cwd);
     let disposed = false;
@@ -368,14 +403,14 @@ export function createNativeSessionDiscovery(args: {
         return;
       }
       disposed = true;
-      clearInterval(intervalId);
+      leavePoll();
       const currentSession = sessions.get(args.sessionId);
       if (currentSession?.disposeNativeSessionDiscovery === stop) {
         currentSession.disposeNativeSessionDiscovery = null;
       }
     };
 
-    const scan = () => {
+    const scan: Poll = (candidates, metadata) => {
       const currentSession = sessions.get(args.sessionId);
       if (
         !currentSession ||
@@ -386,23 +421,23 @@ export function createNativeSessionDiscovery(args: {
         return;
       }
 
-      const candidates = collectRecentCodexSessionFiles({
-        rootPath: sessionsRoot,
-        earliestMtimeMs: args.startedAtMs - CODEX_SESSION_DISCOVERY_LOOKBACK_MS,
-      });
-
       let bestMatch: {
         filePath: string;
         nativeSessionId: string;
         deltaMs: number;
       } | null = null;
 
-      for (const filePath of candidates) {
+      for (const { filePath, mtimeMs } of candidates) {
+        // A later tab may have a narrower lookback than its peers.
+        if (mtimeMs < earliest) break;
         const claimedBy = codexSessionFileClaimByPath.get(filePath);
         if (claimedBy && claimedBy !== args.sessionId) {
           continue;
         }
-        const meta = readCodexSessionMeta({ filePath });
+        if (!metadata.has(filePath)) {
+          metadata.set(filePath, readCodexSessionMeta({ filePath }));
+        }
+        const meta = metadata.get(filePath);
         if (!meta || meta.cwd !== targetCwd) {
           continue;
         }
@@ -448,9 +483,10 @@ export function createNativeSessionDiscovery(args: {
       }
     };
 
-    const intervalId = setInterval(scan, CODEX_SESSION_DISCOVERY_POLL_MS);
+    // Keep the immediate check even when joining an existing polling group.
+    const leavePoll = joinCodexPoll(sessionsRoot, earliest, scan);
     session.disposeNativeSessionDiscovery = stop;
-    scan();
+    scan(collectRecentCodexSessionFiles({ rootPath: sessionsRoot, earliestMtimeMs: earliest }), new Map());
   }
 
   return {

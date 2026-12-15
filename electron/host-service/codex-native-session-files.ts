@@ -102,5 +102,5 @@ export function collectRecentCodexSessionFiles(args: {
   }
 
   recentFiles.sort((left, right) => right.mtimeMs - left.mtimeMs);
-  return recentFiles.map(({ filePath }) => filePath);
+  return recentFiles;
 }
