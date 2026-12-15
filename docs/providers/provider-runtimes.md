@@ -917,6 +917,8 @@ Claude turns are handled in `electron/providers/claude-sdk-runtime.ts`.
 
 Current baseline: exact pin `@anthropic-ai/claude-agent-sdk@0.3.346` with bundled Claude Code `2.1.346` support. The published native binary is used without modification; custom executable overrides remain independently versioned.
 
+For primary Claude turns with text and valid workspace or task IDs, the runtime appends the workspace header and exact built-in workspace guidance to the dynamic system prompt after the cache boundary. It rebuilds them on resume. Retrieved data, file contents, skill instructions and history keep their user role. Native commands, secondary requests, malformed IDs and context-only turns retain their existing input path.
+
 The bundled CLI accepts inline settings during initialization. An external executable keeps command-line settings because its version may predate 2.1.327. A `session_writes_lost` notice can follow a successful result. Stave reports affected transcript or global settings writes once in the primary conversation without changing the result or replaying the request.
 
 High-level flow:

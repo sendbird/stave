@@ -407,6 +407,8 @@ When a repository already has 50 memory candidates, a new candidate replaces the
 one least recently confirmed. Promoted memories and records of forgotten
 memories are preserved.
 
+On regular Claude turns, Stave sends workspace IDs and fixed workspace instructions separately from your text. Files, retrieved notes and replayed conversation history can still appear in your message. Earlier messages stay as saved.
+
 When you continue a Stave conversation in another Codex client, messages sent with Codex CLI 0.177.3 or later usually show only your text and supported images. Codex keeps the separately delivered workspace guidance and supporting context in the local session record. Earlier messages stay as saved. Older runtimes and turns with very large context can still show the combined text.
 
 Select an image you sent or a screenshot under a reply. Use the arrows to browse images in loaded messages, Home and End to jump, and **Download image** to save the current image. Escape closes the viewer. For a text file with content, expand it and choose **Download file** to save the text shown in the message. **Open in editor** opens the current workspace file.

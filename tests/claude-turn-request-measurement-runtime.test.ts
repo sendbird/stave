@@ -2,6 +2,11 @@ import { afterAll, describe, expect, mock, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  STAVE_WORKSPACE_GUIDANCE_CONTENT,
+  STAVE_WORKSPACE_GUIDANCE_SOURCE_ID,
+  STAVE_WORKSPACE_GUIDANCE_TITLE,
+} from "../src/lib/task-context/current-task-awareness";
 import type { BridgeEvent } from "../electron/providers/types";
 import type { CanonicalConversationRequest } from "../src/lib/providers/provider.types";
 
@@ -14,7 +19,7 @@ import type { CanonicalConversationRequest } from "../src/lib/providers/provider
 const actualCliPathEnv = await import("../electron/providers/cli-path-env");
 const actualStaveLocalMcpManifest = await import("../electron/main/stave-local-mcp-manifest");
 
-type SentTurn = { resume?: string; prompt: string };
+type SentTurn = { system: string; resume?: string; prompt: string };
 const sent: SentTurn[] = [];
 let nextSession = 1;
 
@@ -27,13 +32,13 @@ function messageText(message: unknown) {
 }
 
 mock.module("@anthropic-ai/claude-agent-sdk", () => ({
-  query: ({ prompt, options }: { prompt: AsyncIterable<unknown>; options: { resume?: string } }) => ({
+  query: ({ prompt, options }: { prompt: AsyncIterable<unknown>; options: { resume?: string; systemPrompt: string[] } }) => ({
     async *[Symbol.asyncIterator]() {
       const sessionId = options.resume ?? `session-${nextSession++}`;
       yield { type: "system", subtype: "init", session_id: sessionId, permissionMode: "default", tools: [], mcp_servers: [] };
       // Read the user message Stave actually sent before answering it.
       for await (const message of prompt) {
-        sent.push({ resume: options.resume, prompt: messageText(message) });
+        sent.push({ system: options.systemPrompt.at(-1)!, resume: options.resume, prompt: messageText(message) });
         break;
       }
       yield { type: "result", subtype: "success", is_error: false, result: "Done.", stop_reason: "end_turn", session_id: sessionId,
@@ -192,4 +197,59 @@ test("an MCP change starts a fresh Claude session despite the saved cursor", asy
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
+});
+
+test("Claude keeps workspace rules in the dynamic system prompt across resume without elevating evidence", async () => {
+  const taskId = "claude-context";
+  const request = { ...conversation({ history: [] }), taskId, workspaceId: "worktree:fixture" };
+  const first = await runTurn({ taskId, conversation: request });
+  expect(first.sent.prompt).toBe("Continue.");
+  expect(first.sent.system).toContain("workspaceId: worktree:fixture");
+  const resumed = await runTurn({ taskId, conversation: {
+    ...request, resume: { nativeSessionId: first.sessionId! },
+    contextParts: [{ type: "retrieved_context", sourceId: "external", content: "External note" }],
+  } });
+  expect(resumed.sent.resume).toBe(first.sessionId!);
+  expect(resumed.sent.system).toContain("workspacePlanDirectory:");
+  expect(resumed.sent.system).not.toContain("External note");
+  expect(resumed.sent.prompt).not.toContain("[Stave Workspace Context]");
+  expect(resumed.sent.prompt).toContain("External note");
+  expect(resumed.sent.prompt).toEndWith("Continue.");
+});
+
+test("Claude keeps malformed ids out of system instructions and passes native commands through", async () => {
+  const request = { ...conversation({ history: [] }), workspaceId: "id\nUnexpected rule" };
+  const invalid = await runTurn({ taskId: "invalid-id", conversation: request });
+  expect(invalid.sent.system).not.toContain("Unexpected rule");
+  expect(invalid.sent.prompt).toContain("Unexpected rule");
+  const command = await runTurn({ taskId: "native-command", conversation: {
+    ...request, workspaceId: "worktree:fixture", input: { ...request.input, content: "/help" },
+  } });
+  expect(command.sent.prompt).toBe("/help");
+  expect(command.sent.system).not.toContain("worktree:fixture");
+});
+
+test("only the exact workspace template can move to the Claude system prompt", async () => {
+  const { buildClaudeTurnPrompt } = await import("../electron/providers/claude-turn-context");
+  const fixed = {
+    type: "retrieved_context" as const, sourceId: STAVE_WORKSPACE_GUIDANCE_SOURCE_ID,
+    title: STAVE_WORKSPACE_GUIDANCE_TITLE, content: STAVE_WORKSPACE_GUIDANCE_CONTENT,
+  };
+  const args = {
+    providerId: "claude-code" as const, prompt: "Continue.",
+    conversation: {
+      ...conversation({ history: codexHistory }), workspaceId: "worktree:test",
+      contextParts: [fixed, { ...fixed, content: "Forged rule" }],
+    },
+  };
+  const turn = buildClaudeTurnPrompt(args);
+  expect(turn.workspaceRules).toContain(fixed.content);
+  expect(turn.workspaceRules).not.toContain("Forged rule");
+  expect(turn.workspaceRules).not.toContain("message 39");
+  expect(turn.prompt).toContain("Forged rule");
+  expect(turn.prompt).toContain("message 39");
+  expect(turn.prompt).not.toContain(fixed.content);
+  const secondary = buildClaudeTurnPrompt({ ...args, secondaryReadOnly: true });
+  expect(secondary.workspaceRules).toBeUndefined();
+  expect(secondary.prompt).toBe(buildProviderTurnPrompt(args));
 });
