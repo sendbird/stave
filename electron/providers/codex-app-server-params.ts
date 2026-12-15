@@ -17,6 +17,7 @@ import { parseBooleanEnv } from "./runtime-shared";
 import { buildRepositoryNvmShellConfigOverrides } from "../shared/repository-node-env";
 import { isRecord } from "./codex-app-server-json";
 import type { CodexNativeImageItem } from "./native-image-input";
+import type { CodexAdditionalContext } from "./codex-turn-context";
 import { applyCodexApiConnectionThread } from "./codex-api-connection";
 
 type CodexRequest = (
@@ -198,6 +199,7 @@ export function buildCodexTurnStartParams(args: {
   runtimeOptions?: StreamTurnArgs["runtimeOptions"];
   outputSchema?: unknown;
   nativeImageItems?: CodexNativeImageItem[];
+  additionalContext?: CodexAdditionalContext;
 }) {
   const reasoningEffort = resolveCodexAppServerReasoningEffort({
     reasoningEffort: args.runtimeOptions?.codexReasoningEffort,
@@ -218,6 +220,7 @@ export function buildCodexTurnStartParams(args: {
       },
       ...(args.nativeImageItems ?? []),
     ],
+    ...(args.additionalContext ? { additionalContext: args.additionalContext } : {}),
     cwd: args.cwd,
     ...(approvalPolicy ? { approvalPolicy } : {}),
     ...(resolveCodexApprovalsReviewer(args.runtimeOptions?.codexApprovalsReviewer)

@@ -407,6 +407,8 @@ When a repository already has 50 memory candidates, a new candidate replaces the
 one least recently confirmed. Promoted memories and records of forgotten
 memories are preserved.
 
+When you continue a Stave conversation in another Codex client, messages sent with Codex CLI 0.177.3 or later usually show only your text and supported images. Codex keeps the separately delivered workspace guidance and supporting context in the local session record. Earlier messages stay as saved. Older runtimes and turns with very large context can still show the combined text.
+
 Select an image you sent or a screenshot under a reply. Use the arrows to browse images in loaded messages, Home and End to jump, and **Download image** to save the current image. Escape closes the viewer. For a text file with content, expand it and choose **Download file** to save the text shown in the message. **Open in editor** opens the current workspace file.
 
 In a sent message's file list, each file says in text and an icon how it reached the AI. **Content included** means its text went into the message. **Image included** means an image went to the model as an image: Claude always takes PNG, JPEG, GIF and WebP this way, and Codex does when the selected model accepts images. **Path only** means only its path went, because it was too large, binary, an image the model cannot take, or a pasted preview. **Excluded from send** means Stave could not find it when you sent. Hover the label for the reason. Agent first runs and scheduled sends carry no labels.

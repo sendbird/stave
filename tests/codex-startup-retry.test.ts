@@ -147,6 +147,18 @@ test("initialization deadline and backoff are bounded; ambiguous thread timeouts
   expect(attempts).toBe(1);
 });
 
+test("structured context is gated by the running server version, not other user agent numbers", async () => {
+  for (const [userAgent, supported] of [
+    ["stave/0.177.3 (Mac OS 26.7.3; arm64) unknown (stave; 0.1.0)", true],
+    ["stave/0.170.0 (Mac OS 26.7.3; arm64) unknown (stave; 0.1.0)", false],
+    ["unknown (Mac OS 26.7.3; arm64)", false],
+    [undefined, false],
+  ] as const) {
+    const features = await initializeCodexAppServer(async () => ({ userAgent }));
+    expect(features.structuredContextSupported).toBe(supported);
+  }
+});
+
 test("canceling during backoff cannot start another attempt", async () => {
   const controller = new AbortController();
   let attempts = 0;

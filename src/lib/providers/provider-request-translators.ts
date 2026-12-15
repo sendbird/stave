@@ -1,5 +1,6 @@
 import {
-  buildLegacyPromptWithHistoryReplay,
+  buildCanonicalPromptSections,
+  joinCanonicalPromptSections,
   NO_PROVIDER_HISTORY_REPLAY,
   type ProviderHistoryReplay,
 } from "./canonical-request";
@@ -110,17 +111,10 @@ type ConversationPromptArgs = {
   includeImageData?: boolean;
 };
 
-/** One prompt rule for every provider: the prompt and the history it re-sent. */
-function composeConversationPrompt(
-  args: ConversationPromptArgs,
-): { prompt: string; historyReplay: ProviderHistoryReplay } {
-  const slashCommandInput = getProviderNativeSlashCommandInput(
-    args.conversation,
-  );
-  if (slashCommandInput) {
-    return { prompt: slashCommandInput, historyReplay: NO_PROVIDER_HISTORY_REPLAY };
-  }
-
+/** Select replay from the actual runtime session, shared by both prompt transports. */
+export function buildProviderPromptSections(
+  args: Omit<ConversationPromptArgs, "fallbackPrompt"> & { includeWorkspaceGuidance?: boolean },
+) {
   // Stave-managed `$skill` activations are prompt-context based, not native
   // slash-skill registrations.
   const selectedHistory = selectHistoryForProviderPrompt({
@@ -128,7 +122,7 @@ function composeConversationPrompt(
     activeResumeSessionId: args.activeResumeSessionId,
   });
   const activeResumeSessionId = resolveActiveResumeSessionId(args);
-  const built = buildLegacyPromptWithHistoryReplay({
+  return buildCanonicalPromptSections({
     request: {
       ...args.conversation,
       history: selectedHistory,
@@ -136,9 +130,21 @@ function composeConversationPrompt(
     includeHistory: !activeResumeSessionId || selectedHistory.length > 0,
     includeSkillContext: true,
     includeImageData: args.includeImageData,
+    includeWorkspaceGuidance: args.includeWorkspaceGuidance,
   });
-  return built.prompt
-    ? built
+}
+
+function composeConversationPrompt(
+  args: ConversationPromptArgs,
+): { prompt: string; historyReplay: ProviderHistoryReplay } {
+  const slashCommandInput = getProviderNativeSlashCommandInput(args.conversation);
+  if (slashCommandInput) {
+    return { prompt: slashCommandInput, historyReplay: NO_PROVIDER_HISTORY_REPLAY };
+  }
+  const { sections, historyReplay } = buildProviderPromptSections(args);
+  const prompt = joinCanonicalPromptSections(sections);
+  return prompt
+    ? { prompt, historyReplay }
     : { prompt: args.fallbackPrompt, historyReplay: NO_PROVIDER_HISTORY_REPLAY };
 }
 
