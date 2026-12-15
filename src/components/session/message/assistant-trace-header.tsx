@@ -53,14 +53,15 @@ export function AssistantTraceHeader({
     : null;
   if (approvalPending && !history) return null;
   const live = isRunning && !waiting && !approvalPending && !runFailed;
+  const actionClass = sx(textShimmer.sweep, textShimmer.foregroundTone);
   const labelContent = live
     ? activity
       ? activity.parts.map((part, index) => (
-          <span key={index} className={sx(part.kind === "action" ? textShimmer.sweep : styles.detail)}>
+          <span key={index} className={part.kind === "action" ? actionClass : sx(styles.detail)}>
             {part.text}
           </span>
         ))
-      : <span className={sx(textShimmer.sweep)}>{label}</span>
+      : <span className={actionClass}>{label}</span>
     : approvalPending ? (steps ?? t("session:taskPanel.activity")) : label;
   const content = (
     <>

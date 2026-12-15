@@ -28,7 +28,7 @@ import { vars } from "../tokens/tokens.stylex";
  *
  * ## The contract
  *
- * - **One trough ink: `colorTextMuted`.** The sweep has to stay legible while
+ * - **Default trough ink: `colorTextMuted`.** The sweep has to stay legible while
  *   it is at its dimmest, because it is running under text a reader is trying
  *   to read. `colorTextSubtle` sits a full lightness step lighter and dropped
  *   the resting state below comfortable reading contrast on `colorCanvas`.
@@ -93,6 +93,23 @@ export const textShimmer = stylex.create({
     WebkitTextFillColor: {
       default: "transparent",
       "@media (prefers-reduced-motion: reduce)": vars["--aui-color-text-muted"],
+    },
+  },
+  /** Compose after `sweep` for action labels that keep the primary ink. */
+  foregroundTone: {
+    backgroundImage: {
+      // Move the glint away from mid-lightness: darker on light themes,
+      // lighter on dark themes. The rest of the label stays in primary ink.
+      default: `linear-gradient(90deg, ${vars["--aui-color-text"]} 38%, oklch(from ${vars["--aui-color-text"]} calc(l + (l - 0.5) * 0.35) c h) 50%, ${vars["--aui-color-text"]} 62%)`,
+      "@media (prefers-reduced-motion: reduce)": "none",
+    },
+    color: {
+      default: "transparent",
+      "@media (prefers-reduced-motion: reduce)": vars["--aui-color-text"],
+    },
+    WebkitTextFillColor: {
+      default: "transparent",
+      "@media (prefers-reduced-motion: reduce)": vars["--aui-color-text"],
     },
   },
   /**

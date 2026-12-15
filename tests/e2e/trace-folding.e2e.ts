@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { contrastRatio, MUTED_TEXT_FLOOR, srgbToOklab } from "@/lib/themes/contrast";
-import type { ChatMessage, ToolUsePart } from "@/types/chat";
+import { contrastRatio, MUTED_TEXT_FLOOR, parseCssColor, srgbToOklab } from "@/lib/themes/contrast";
+import type { ChatMessage, MessagePart, ToolUsePart } from "@/types/chat";
 
 declare global {
   interface Window {
@@ -378,6 +378,31 @@ async function renderedTextContrast(text: Locator) {
   return contrastRatio(srgbToOklab(foreground), srgbToOklab(background));
 }
 
+async function expectForegroundShimmer(page: Page, header: Locator, action: Locator) {
+  const { foreground, backdrop } = await header.evaluate((element) => {
+    const theme = getComputedStyle(element);
+    return {
+      foreground: theme.getPropertyValue("--foreground").trim(),
+      backdrop: theme.getPropertyValue("--background").trim(),
+    };
+  });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(action).not.toHaveCSS("animation-name", "none");
+  const gradient = await action.evaluate((element) => getComputedStyle(element).backgroundImage);
+  expect(gradient).toContain(`${foreground} 38%`);
+  expect(gradient).toContain(`${foreground} 62%`);
+  const highlight = gradient.match(/38%, (.+) 50%,/)?.[1];
+  expect(highlight).toBeDefined();
+  const background = parseCssColor(backdrop)!;
+  expect(contrastRatio(parseCssColor(highlight!)!, background))
+    .toBeGreaterThan(contrastRatio(parseCssColor(foreground)!, background));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(action).toHaveCSS("background-image", "none");
+  await expect(action).toHaveCSS("color", foreground);
+  await expect(action).toHaveCSS("-webkit-text-fill-color", foreground);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+}
+
 for (const { locale, theme, density, width } of [
   { locale: "en", theme: "light", density: "regular", width: 1200 },
   { locale: "en", theme: "dark", density: "compact", width: 400 },
@@ -394,8 +419,7 @@ for (const { locale, theme, density, width } of [
     const command = "bun run test:ui-layout";
     const action = locale === "ko" ? "실행 중" : "Running";
     await expect(header).toHaveAccessibleName(locale === "ko" ? `${command} ${action}` : `${action} ${command}`);
-    await page.emulateMedia({ reducedMotion: "no-preference" });
-    await expect(header.getByText(action, { exact: true })).not.toHaveCSS("animation-name", "none");
+    await expectForegroundShimmer(page, header, header.getByText(action, { exact: true }));
     const detail = header.getByText(command, { exact: true });
     await expect(detail).toHaveCSS("animation-name", "none");
     expect(await renderedTextContrast(detail)).toBeGreaterThanOrEqual(MUTED_TEXT_FLOOR);
@@ -451,6 +475,25 @@ for (const { locale, theme, density, width } of [
     await expect(short.locator("[data-tool-use-id]")).toHaveCount(0);
   });
 }
+
+test("thinking and the between-step fallback shimmer in the foreground color", async ({ page }) => {
+  const message = await openTranscript(page, { running: true });
+  const header = message.locator('[data-trace-anchor="header"]');
+  const thinking = header.locator("[data-trace-streaming-label]").getByText("Thinking", { exact: true });
+  for (const parts of [[{ type: "thinking", text: "Checking the result.", isStreaming: true }], []] satisfies MessagePart[][]) {
+    await page.evaluate(({ id, parts }) => {
+      const store = window.__contentSearchFixtureStore;
+      const { activeTaskId, messagesByTask } = store.getState();
+      store.setState({ messagesByTask: {
+        ...messagesByTask,
+        [activeTaskId]: messagesByTask[activeTaskId].map((message) => message.id === id
+          ? { ...message, content: "", parts }
+          : message),
+      } });
+    }, { id: messageId, parts });
+    await expectForegroundShimmer(page, header, thinking);
+  }
+});
 
 
 for (const { kind, toolName, input, label } of [
