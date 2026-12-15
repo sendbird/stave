@@ -978,6 +978,33 @@ test("a scrollbar gesture that starts near the bottom preserves the reading posi
   await expectScrollAnchor(transcript, anchor);
 });
 
+test("stopping a scroll inside the bottom threshold preserves the reading position across task switches", async ({ page }) => {
+  await installChatScrollHarness(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+
+  const transcript = page.getByTestId("conversation-scroll-task-alpha");
+  const distanceFromBottom = () => transcript.evaluate(
+    (node) => node.scrollHeight - node.clientHeight - node.scrollTop,
+  );
+  await expectLatestMessageAtBottom(page, "task-alpha", 36);
+  await waitForSettledList(transcript);
+  await transcript.hover();
+  await page.mouse.wheel(0, -16);
+  await expect.poll(distanceFromBottom).toBeGreaterThan(4);
+  await waitForSettledList(transcript);
+  const gap = await distanceFromBottom();
+  expect(gap).toBeLessThan(BOTTOM_THRESHOLD_PX);
+  const anchor = await getScrollAnchor(transcript);
+  if (!anchor) throw new Error("Unable to capture the reading position near the bottom.");
+
+  await page.locator('[data-pane-tab-chip="task:task-beta"]').click();
+  await expectLatestMessageAtBottom(page, "task-beta", 44);
+  await page.locator('[data-pane-tab-chip="task:task-alpha"]').click();
+  await expectScrollAnchor(transcript, anchor);
+  await expect.poll(async () => Math.abs(await distanceFromBottom() - gap)).toBeLessThanOrEqual(4);
+});
+
 test("streamed growth follows a return to the bottom at 110% zoom", async ({ page }) => {
   await page.goto("/tests/e2e/fixtures/conversation-scroll-zoom.html");
   const transcript = page.getByTestId("zoomed-transcript");
