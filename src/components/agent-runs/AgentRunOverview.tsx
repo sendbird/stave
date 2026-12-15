@@ -234,7 +234,7 @@ export function AgentRunOverview(props: {
       {!panel || needsRecovery ? stageList : null}
 
       {panel ? (
-        <ResultChecks result={{ doneWhen: criteria, staveChecks: result.staveChecks }} />
+        <ResultChecks panel result={{ doneWhen: criteria, staveChecks: result.staveChecks }} />
       ) : (
         <section className={sx(styles.section, styles.sectionRule)} aria-label={i18n.t("agentRuns:agentRunOverview.ariaLabel")}>
           <div className={sx(styles.sectionHeader)}>
@@ -251,8 +251,8 @@ export function AgentRunOverview(props: {
 
       {status.badge === "completed" ? (
         <section className={sx(styles.section, styles.sectionRule)} aria-label={i18n.t("agentRuns:agentRunOverview.ariaLabel4")}>
-          <div className={sx(agentRunResultStyles.group)}>
-            <AgentRunOutcome result={result} actions={actions} />
+          <div className={sx(agentRunResultStyles.group, panel && agentRunResultStyles.panelGroup)}>
+            <AgentRunOutcome panel={panel} result={result} actions={actions} />
           </div>
         </section>
       ) : null}

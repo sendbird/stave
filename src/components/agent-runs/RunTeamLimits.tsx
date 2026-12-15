@@ -4,6 +4,7 @@ import { i18n, useTranslation } from "@/i18n";
 import { formatNumber } from "@/i18n/format";
 import type { AgentResourceSnapshot } from "@/lib/agent-runs/resources";
 import { getProviderLabel } from "@/lib/providers/model-catalog";
+import { disclosureChevron } from "@/components/aui/recipes/disclosure-chevron";
 import { Button } from "@/components/aui/components/Button";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
@@ -38,8 +39,8 @@ export function RunTeamLimits({ resources }: { resources: AgentResourceSnapshot 
     </dl>
     <Button variant="quiet" size="xs" press="none" xstyle={styles.disclosureSummary}
       aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
-      <ChevronRight aria-hidden className={sx(styles.chevronSm, open && styles.chevronOpen)} />
       {i18n.t("agentRuns:teamLimits.details")}
+      <ChevronRight aria-hidden className={sx(disclosureChevron.base, open && disclosureChevron.openQuarter)} />
     </Button>
     <div id={panelId} hidden={!open}>
       <div className={sx(styles.section)}>

@@ -3,6 +3,7 @@ import { formatDuration } from "@/i18n/format";
 import { i18n, useTranslation } from "@/i18n";
 import { useId, useState } from "react";
 import { ArrowUpRight, ChevronRight, RotateCcw, SkipForward } from "lucide-react";
+import { disclosureChevron } from "@/components/aui/recipes/disclosure-chevron";
 import { Button } from "@/components/aui/components/Button";
 import { StepRail } from "@/components/aui/components/StepRail";
 import { sx } from "@/components/aui/utils/stylex";
@@ -79,8 +80,8 @@ export function InstructionDisclosure(props: { label: string; text: string; disa
         aria-controls={open ? panelId : undefined}
         onClick={() => setOpen((value) => !value)}
       >
-        <ChevronRight aria-hidden className={sx(styles.chevronSm, open && styles.chevronOpen)} />
         {props.label}
+        <ChevronRight aria-hidden className={sx(disclosureChevron.base, open && disclosureChevron.openQuarter)} />
       </Button>
       {open ? (
         <p id={panelId} className={sx(styles.quote)}>
@@ -161,7 +162,7 @@ export function StageCard(props: {
             Stave
           </span> : null}
         {meta ? <span className={sx(styles.stageMeta)}>{meta}</span> : null}
-        <ChevronRight aria-hidden className={sx(styles.chevron, expanded && styles.chevronOpen)} />
+        <ChevronRight aria-hidden className={sx(styles.chevron, disclosureChevron.base, expanded && disclosureChevron.openQuarter)} />
       </Button>
       {expanded ? (
         <div id={bodyId} className={sx(styles.stageBody)}>

@@ -1,7 +1,8 @@
 import { useId, useState } from "react";
 import { i18n, useTranslation } from "@/i18n";
 import { chatTypeScaleVars } from "@/components/ai-elements/message-text-scale";
-import { ArrowUpRight } from "lucide-react";
+import { TaskDisclosure } from "@/components/session/TaskDisclosure";
+import { ArrowUpRight, ListChecks } from "lucide-react";
 import { Button } from "@/components/aui/components/Button";
 import { sx } from "@/components/aui/utils/stylex";
 import {
@@ -19,8 +20,9 @@ import { useNow } from "./useAgentRun";
 import { agentRunResultStyles as styles } from "./agent-run-result.styles";
 import { agentRunStyles } from "./agent-runs.styles";
 
-export function ResultChecks({ result }: { result: Pick<AgentRunResult, "doneWhen" | "staveChecks"> }) {
+export function ResultChecks({ result, panel }: { panel?: boolean; result: Pick<AgentRunResult, "doneWhen" | "staveChecks"> }) {
   useTranslation();
+  const [expanded, setExpanded] = useState(false);
   const met: AgentRunResult["doneWhen"] = [];
   const pending: AgentRunResult["doneWhen"] = [];
   for (const line of result.doneWhen) {
@@ -31,7 +33,13 @@ export function ResultChecks({ result }: { result: Pick<AgentRunResult, "doneWhe
   return (
     <div className={sx(styles.group)}>
       <AgentRunDoneWhen lines={pending} staveChecks={result.staveChecks} />
-      {met.length > 0 ? (
+      {met.length > 0 && panel ? (
+        <>
+          <TaskDisclosure icon={ListChecks} label={i18n.t("agentRuns:agentRunResultCard.metCriteria", { count: met.length })}
+            expanded={expanded} onToggle={() => setExpanded(!expanded)} />
+          {expanded ? <AgentRunDoneWhen lines={met} /> : null}
+        </>
+      ) : met.length > 0 ? (
         <details>
           <summary className={sx(styles.disclosure)}>{i18n.t("agentRuns:agentRunResultCard.metCriteria", { count: met.length })}</summary>
           <AgentRunDoneWhen lines={met} />
@@ -41,36 +49,40 @@ export function ResultChecks({ result }: { result: Pick<AgentRunResult, "doneWhe
   );
 }
 
-function StageSummary({ summary, multiple }: { summary: AgentRunResult["summaries"][number]; multiple: boolean }) {
+function StageSummary({ summary, multiple, panel }: { panel?: boolean; summary: AgentRunResult["summaries"][number]; multiple: boolean }) {
   useTranslation();
   const summaryId = useId();
   const [expanded, setExpanded] = useState(false);
-  const fontSize = useAppStore((state) => state.settings.messageFontSize);
+  const fontSize = useAppStore((state) => panel ? undefined : state.settings.messageFontSize);
   const { title, text, reviewVerdict } = summary;
   const verdict = reviewVerdict
     ? i18n.t(reviewVerdict === "passed" ? "agentRuns:agentRunResultCard.reviewPassed" : "agentRuns:agentRunResultCard.reviewChangesRequested")
     : null;
-  const showTitle = multiple && (!verdict || title !== i18n.t("agentRuns:builtinStages.review"));
+  const showTitle = (panel || multiple) && (!verdict || title !== i18n.t("agentRuns:builtinStages.review"));
   const long = text.length > 180 || text.split("\n").length > 3;
+  const action = long ? (
+    <Button
+      size={panel ? "xs" : "sm"}
+      variant="quiet"
+      xstyle={styles.summaryAction}
+      aria-controls={summaryId}
+      aria-expanded={expanded}
+      onClick={() => setExpanded((value) => !value)}
+    >
+      {i18n.t(expanded ? "agentRuns:agentRunResultCard.collapseSummary" : "agentRuns:agentRunResultCard.fullSummary")}
+    </Button>
+  ) : null;
+  const labels = (
+    <>
+      {showTitle ? <strong className={sx(panel ? styles.panelTitle : styles.summaryLabel)}>{title}</strong> : null}
+      {verdict ? <strong className={sx(panel ? styles.panelTitle : styles.summaryLabel)}>{verdict}</strong> : null}
+    </>
+  );
   return (
-    <div className={sx(styles.summary)} style={chatTypeScaleVars(fontSize)}>
-      {showTitle ? <strong className={sx(styles.summaryLabel)}>{title}</strong> : null}
-      {verdict ? <strong className={sx(styles.summaryLabel)}>{verdict}</strong> : null}
-      {long ? (
-        <>
-          <span id={summaryId} className={sx(styles.summaryText, !expanded && styles.preview)}>{text}</span>
-          <Button
-            size="sm"
-            variant="quiet"
-            xstyle={styles.summaryAction}
-            aria-controls={summaryId}
-            aria-expanded={expanded}
-            onClick={() => setExpanded((value) => !value)}
-          >
-            {i18n.t(expanded ? "agentRuns:agentRunResultCard.collapseSummary" : "agentRuns:agentRunResultCard.fullSummary")}
-          </Button>
-        </>
-      ) : text}
+    <div className={sx(styles.summary, panel && styles.panelSummary)} style={fontSize === undefined ? undefined : chatTypeScaleVars(fontSize)}>
+      {panel ? <div className={sx(styles.summaryHeader)}><div>{labels}</div>{action}</div> : labels}
+      <span id={summaryId} className={sx(styles.summaryText, long && !expanded && styles.preview)}>{text}</span>
+      {!panel && action}
     </div>
   );
 }
@@ -89,13 +101,24 @@ function reviewCoverageText(review: NonNullable<AgentRunResult["independentRevie
 }
 
 /** What a ready run produced: the changes, the pull request, the summary, and what to do next. */
-export function AgentRunOutcome(props: { result: AgentRunResult; actions?: AgentRunActions }) {
+export function AgentRunOutcome(props: { panel?: boolean; result: AgentRunResult; actions?: AgentRunActions }) {
   useTranslation();
-  const { result, actions = {} } = props;
+  const { result, actions = {}, panel } = props;
+  const pullRequest = result.pullRequest && actions.onOpenPullRequest ? (
+    <Button size="sm" variant="quiet" xstyle={panel ? styles.panelLink : undefined} onClick={() => actions.onOpenPullRequest!(result.pullRequest!.url)}>
+      {i18n.t("agentRuns:agentRunResultCard.openPullRequest", { number: result.pullRequest.number })}<ArrowUpRight aria-hidden />
+    </Button>
+  ) : result.pullRequest ? <span>{i18n.t("agentRuns:agentRunResultCard.agentRunOutcome")}{result.pullRequest.number}</span> : null;
   return (
     <>
-      {result.changes || result.pullRequest ? (
-        <div className={sx(styles.facts)}>
+      {panel ? (
+        <div className={sx(styles.facts, styles.panelFacts)}>
+          <h3 className={sx(agentRunStyles.sectionTitle)}>{i18n.t("agentRuns:agentRunOverview.ariaLabel4")}</h3>
+          {pullRequest}
+        </div>
+      ) : null}
+      {result.changes || (!panel && pullRequest) ? (
+        <div className={sx(styles.facts, panel && styles.panelFacts)}>
           {result.changes ? (
             <span>
               {pluralFiles(result.changes.files)}{" "}
@@ -103,20 +126,16 @@ export function AgentRunOutcome(props: { result: AgentRunResult; actions?: Agent
               <span className={sx(agentRunStyles.removed)}>−{result.changes.deletions}</span>
             </span>
           ) : null}
-          {result.pullRequest && actions.onOpenPullRequest ? (
-            <Button size="sm" variant="quiet" onClick={() => actions.onOpenPullRequest!(result.pullRequest!.url)}>
-              {i18n.t("agentRuns:agentRunResultCard.openPullRequest", { number: result.pullRequest.number })}<ArrowUpRight aria-hidden />
-            </Button>
-          ) : result.pullRequest ? <span>{i18n.t("agentRuns:agentRunResultCard.agentRunOutcome")}{result.pullRequest.number}</span> : null}
+          {!panel && pullRequest}
         </div>
       ) : null}
       {result.independentReview ? (
-        <p className={sx(styles.facts)} data-testid="agent-run-review-coverage">
+        <p className={sx(styles.facts, panel && styles.panelFacts)} data-testid="agent-run-review-coverage">
           {reviewCoverageText(result.independentReview)}
         </p>
       ) : null}
       {result.summaries.map(summary => (
-        <StageSummary key={summary.stageId} summary={summary} multiple={result.summaries.length > 1} />
+        <StageSummary panel={panel} key={summary.stageId} summary={summary} multiple={result.summaries.length > 1} />
       ))}
     </>
   );

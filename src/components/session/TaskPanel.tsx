@@ -1,4 +1,5 @@
-import { ChevronDown, ChevronRight, Network, Terminal } from "lucide-react";
+import { Network, Terminal } from "lucide-react";
+import { TaskDisclosure } from "./TaskDisclosure";
 import { Button } from "@/components/aui/components/Button";
 import { AgentRunDecisionLog } from "@/components/agent-runs/AgentRunDecisionLog";
 import { TaskRunHistory, useLinkedTaskRun } from "./TaskRunHistory";
@@ -309,7 +310,7 @@ export function TaskPanelView(props: {
               </TabsTrigger>
             ))}
           </TabsList>
-          <TabsContent value="steps" xstyle={[styles.section, styles.sectionPadded]}>
+          <TabsContent value="steps" xstyle={[styles.section, styles.sectionPadded, styles.steps]}>
             {historical ? older : (
               <>
                 {agentRun ? (
@@ -325,20 +326,16 @@ export function TaskPanelView(props: {
                   if (agentMode && (name === "background" ? !hasBackground : !repositoryPath)) return null;
                   const open = expanded[name];
                   const Mark = name === "background" ? Terminal : Network;
-                  const Chevron = open ? ChevronDown : ChevronRight;
                   const label = name === "background" ? i18n.t("session:backgroundTasks.title") : i18n.t("session:taskPanel.subagents");
                   const group = (content: ReactNode) => (
                     <div className={sx(styles.group)} key={name}>
-                      <Button
-                        variant="quiet"
-                        size="xs"
-                        xstyle={styles.disclosure}
-                        data-testid={`task-section-${name}`}
-                        aria-expanded={open}
-                        onClick={() => setExpanded((previous) => ({ ...previous, [name]: !previous[name] }))}
-                      >
-                        <Mark aria-hidden />{label}<Chevron aria-hidden />
-                      </Button>
+                      <TaskDisclosure
+                        icon={Mark}
+                        label={label}
+                        testId={`task-section-${name}`}
+                        expanded={open}
+                        onToggle={() => setExpanded((previous) => ({ ...previous, [name]: !previous[name] }))}
+                      />
                       {open ? <section aria-label={label}>{content}</section> : null}
                     </div>
                   );
@@ -427,7 +424,6 @@ const styles = stylex.create({
     overflowWrap: "anywhere",
   },
   group: { display: "flex", flexDirection: "column", minWidth: 0, gap: vars["--aui-space-8"] },
-  disclosure: { justifyContent: "flex-start", paddingInline: 0, width: "100%" },
   notice: {
     margin: 0,
     fontSize: vars["--aui-font-size-body"],
@@ -461,6 +457,7 @@ const styles = stylex.create({
   },
   tab: { flex: "none", paddingInline: 0 },
   section: { display: "flex", flexDirection: "column", minWidth: 0, paddingBlockEnd: vars["--aui-space-16"] },
+  steps: { gap: vars["--aui-space-8"] },
   sectionPadded: {
     gap: vars["--aui-space-20"],
     paddingBlockStart: vars["--aui-space-12"],
