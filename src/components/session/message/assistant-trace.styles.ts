@@ -18,6 +18,8 @@ export const assistantTraceStyles = stylex.create({
   },
   trace: {
     display: "grid",
+    // The running command is one ellipsized line, not the grid's minimum width.
+    gridTemplateColumns: "minmax(0, 1fr)",
     minWidth: 0,
     gap: vars["--aui-space-4"],
   },

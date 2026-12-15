@@ -63,6 +63,10 @@ if (preview === "agent-progress") {
   void import("@/dev/question-reply-preview").then(({ QuestionReplyPreview }) => {
     root.render(<StrictMode><StaveDesignProvider><QuestionReplyPreview /></StaveDesignProvider></StrictMode>);
   });
+} else if (preview === "message-gallery") {
+  void import("@/dev/message-gallery").then(({ MessageGallery }) => {
+    root.render(<StrictMode><StaveDesignProvider><MessageGallery /></StaveDesignProvider></StrictMode>);
+  });
 } else if (preview === "transcript-rows") {
   void import("@/dev/transcript-rows-preview").then(({ TranscriptRowsPreview }) => {
     root.render(<StrictMode><StaveDesignProvider><TranscriptRowsPreview /></StaveDesignProvider></StrictMode>);

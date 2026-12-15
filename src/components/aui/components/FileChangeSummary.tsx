@@ -82,17 +82,10 @@ const kindIcon: Record<FileChangeKind, LucideIcon> = {
  * truncates at the front (it must) and whether the counts use tabular figures
  * (they must).
  *
- * **The path truncates at the directory, never at the basename, and it
- * truncates from the FRONT.** `…/message/assistant-trace.tsx` answers the
- * reader's question; `src/components/session/mes…` does not. That takes two
- * mechanisms, because the first alone is not enough. Two cells — a shrinking
- * directory and a fixed basename — keep the filename off the chopping block,
- * and that is all CSS can do: `text-overflow` cuts the end of the string it is
- * given, so a directory cell holding `<workspace>/src/components/…`
- * spends its whole width on the part nobody reads. `directoryDepth` therefore
- * shortens the directory in JS first, to its last two segments behind a leading
- * `…/`, and the CSS ellipsis stays as the second line of defence for a single
- * pathological segment. The full path is on `title` either way.
+ * The directory gives up space first. `directoryDepth` keeps its last two
+ * segments behind a leading `…/`. The directory cell can shrink to zero
+ * before the basename itself needs an ellipsis. A single very long filename
+ * stays inside the path cell, and the full path is available on `title`.
  *
  * `directoryDepth` also absorbs the case a host cannot fix: a file outside the
  * root it resolved against has no relative form, so what arrives here IS the
@@ -246,6 +239,9 @@ const styles = stylex.create({
   },
   basename: {
     flexShrink: 0,
+    maxInlineSize: "100%",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
   },
   counts: {
     display: "flex",

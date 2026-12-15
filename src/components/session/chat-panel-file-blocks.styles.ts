@@ -189,6 +189,7 @@ export const chatPanelFileBlocksStyles = stylex.create({
     borderColor: vars["--aui-color-border"],
   },
   image: {
+    maxWidth: "100%",
     maxHeight: "12rem",
     cursor: "zoom-in",
     objectFit: "contain",
@@ -196,6 +197,7 @@ export const chatPanelFileBlocksStyles = stylex.create({
     borderRadius: 0,
   },
   imageLabel: {
+    overflowWrap: "anywhere",
     borderTopWidth: vars["--aui-border-width-hairline"],
     borderTopStyle: "solid",
     borderTopColor: vars["--aui-color-border"],

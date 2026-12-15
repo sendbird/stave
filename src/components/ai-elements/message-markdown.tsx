@@ -372,6 +372,9 @@ const MarkdownStreamingBlockContext = createContext(false);
 const MarkdownBlockSourceContext = createContext<string | undefined>(undefined);
 
 const markdownComponents: Components = {
+  img: ({ src, alt, title }) => (
+    <img className={sx(styles.image)} src={src} alt={alt} title={title} />
+  ),
   hr: () => (
     <hr className={sx(styles.hr)} />
   ),

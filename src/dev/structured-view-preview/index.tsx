@@ -117,7 +117,7 @@ An invalid fence keeps its source:
 \`\`\`
 `;
 
-const parts = [
+export const structuredViewParts = [
   viewPart("stats", statsView),
   viewPart("table", tableView),
   viewPart("chart", chartView),
@@ -139,8 +139,8 @@ export function StructuredViewPreview() {
     applyThemeClass({ enabled: dark });
   }, [dark]);
   const shown = only
-    ? parts.filter((part) => part.type === "tool_use" && part.toolUseId === `preview-view-${only}`)
-    : parts;
+    ? structuredViewParts.filter((part) => part.type === "tool_use" && part.toolUseId === `preview-view-${only}`)
+    : structuredViewParts;
   return (
     <div className={sx(styles.page)}>
       <div className={sx(styles.column)} data-preview-reply="">
