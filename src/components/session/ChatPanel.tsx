@@ -1736,7 +1736,7 @@ function ChatPanelMessageList(props: {
 
           // Virtuoso can report an off-bottom position while measuring a pane
           // or jumping to the latest row. Restore only deliberate reading.
-          if (atBottom || followingLatest) {
+          if (followingLatest) {
             taskScrollAnchorCache.delete(scrollContextKey);
             return;
           }

@@ -631,18 +631,12 @@ export function ConversationContent(props: ConversationContentProps) {
         const hasUserScrollIntent = Date.now() <= userScrollIntentUntilRef.current;
         const nextAtBottom = distance < AT_BOTTOM_THRESHOLD;
         setAtBottom(nextAtBottom);
-        // Use the rounding allowance when arriving at the bottom. Movement
-        // away from it during a gesture can also be this small.
-        if (distance <= BOTTOM_ROUNDING_TOLERANCE_PX && !(hasUserScrollIntent && movedUp)) {
-          userScrollIntentUntilRef.current = 0;
-          setStickToBottom(true);
-        } else if (hasUserScrollIntent) {
-          // Layout measurement and programmatic restoration also emit trusted
-          // scroll events. Only an actual wheel/touch/scrollbar/keyboard gesture
-          // may stop following, even before it crosses the button threshold.
-          setStickToBottom(false);
-        } else if (nextAtBottom) {
-          setStickToBottom(true);
+        // A layout or anchor restore can report the same geometry as a user
+        // bringing the conversation to the bottom. Preserve its current intent.
+        if (hasUserScrollIntent) {
+          const reachedBottom = distance <= BOTTOM_ROUNDING_TOLERANCE_PX && !movedUp;
+          if (reachedBottom) userScrollIntentUntilRef.current = 0;
+          setStickToBottom(reachedBottom);
         }
         if (onScrollPositionChange) {
           const report = {
