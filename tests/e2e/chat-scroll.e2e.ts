@@ -1038,7 +1038,10 @@ const scrollbarTest = test.extend<{}, { launchOptions: LaunchOptions }>({
 });
 
 scrollbarTest.describe("native transcript scrollbar", () => {
-  async function startScrollbarDrag(page: Page) {
+  async function startScrollbarDrag(
+    page: Page,
+    beforeDrag?: (transcript: Locator) => Promise<void>,
+  ) {
     await page.goto("/tests/e2e/fixtures/conversation-scroll-zoom.html");
     const transcript = page.getByTestId("zoomed-transcript");
     // Give the native thumb a stable width even on overlay-scrollbar platforms.
@@ -1056,6 +1059,7 @@ scrollbarTest.describe("native transcript scrollbar", () => {
     if (!bounds) throw new Error("Transcript scrollbar is not visible.");
     const thumbX = bounds.x + bounds.width - 8;
     const thumbY = bounds.y + bounds.height - 16;
+    await beforeDrag?.(transcript);
     await page.mouse.move(thumbX, thumbY);
     await page.mouse.down();
     await page.mouse.move(thumbX, thumbY - 44, { steps: 5 });
@@ -1086,6 +1090,32 @@ scrollbarTest.describe("native transcript scrollbar", () => {
 
     await page.getByRole("button", { name: "Grow output" }).click();
     await expect(transcript.getByText("Additional output")).toBeVisible();
+    await expect.poll(bottomGap).toBeGreaterThan(BOTTOM_THRESHOLD_PX);
+  });
+
+  scrollbarTest("keeps a scrollbar drag that begins during disclosure anchoring", async ({ page }) => {
+    await page.clock.install();
+    const { bottomGap } = await startScrollbarDrag(page, async (transcript) => {
+      const now = await page.evaluate(() => Date.now());
+      // Keep the disclosure's hold active until the drag has happened.
+      await page.clock.pauseAt(now + 1_000);
+      await transcript.evaluate((node) => {
+        const content = node.firstElementChild as HTMLElement;
+        content.style.position = "relative";
+        const trigger = document.createElement("button");
+        trigger.textContent = "Collapse details";
+        trigger.setAttribute("aria-expanded", "true");
+        trigger.style.cssText = "position:absolute;bottom:75px;left:10px";
+        trigger.addEventListener("click", () => {
+          trigger.setAttribute("aria-expanded", "false");
+          content.style.height = "977.5px";
+        });
+        content.appendChild(trigger);
+        trigger.click();
+      });
+    });
+    await page.mouse.up();
+    await page.clock.runFor(500);
     await expect.poll(bottomGap).toBeGreaterThan(BOTTOM_THRESHOLD_PX);
   });
 });
