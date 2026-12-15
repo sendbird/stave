@@ -126,7 +126,7 @@ const styles = stylex.create({
     whiteSpace: "nowrap",
   },
   detail: {
-    color: `color-mix(in oklab, ${vars["--aui-color-text-muted"]} 50%, ${vars["--aui-color-text-subtle"]})`,
+    color: `color-mix(in oklab, ${vars["--aui-color-text-muted"]} 80%, ${vars["--aui-color-text-subtle"]})`,
   },
   meta: {
     color: vars["--aui-color-text-muted"],

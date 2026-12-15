@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { contrastRatio, MUTED_TEXT_FLOOR, srgbToOklab } from "@/lib/themes/contrast";
 import type { ChatMessage, ToolUsePart } from "@/types/chat";
 
 declare global {
@@ -350,6 +351,31 @@ test("with streaming UI off a running turn is not finished, and history the read
   await expect(message.getByText(interim, { exact: true })).toHaveCount(1);
 });
 
+async function renderedTextContrast(text: Locator) {
+  const { foreground, background } = await text.evaluate((element) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const context = canvas.getContext("2d", { willReadFrequently: true })!;
+    const layers: string[] = [];
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      layers.unshift(getComputedStyle(node).backgroundColor);
+    }
+    const paint = (colors: string[]) => {
+      context.clearRect(0, 0, 1, 1);
+      for (const color of colors) {
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+      }
+      const pixel = context.getImageData(0, 0, 1, 1).data;
+      return { r: pixel[0]! / 255, g: pixel[1]! / 255, b: pixel[2]! / 255, alpha: pixel[3]! / 255 };
+    };
+    return { foreground: paint([getComputedStyle(element).color]), background: paint(layers) };
+  });
+  expect(background.alpha).toBe(1);
+  return contrastRatio(srgbToOklab(foreground), srgbToOklab(background));
+}
+
 for (const { locale, theme, density, width } of [
   { locale: "en", theme: "light", density: "regular", width: 1200 },
   { locale: "en", theme: "dark", density: "compact", width: 400 },
@@ -368,7 +394,12 @@ for (const { locale, theme, density, width } of [
     await expect(header).toHaveAccessibleName(locale === "ko" ? `${command} ${action}` : `${action} ${command}`);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await expect(header.getByText(action, { exact: true })).not.toHaveCSS("animation-name", "none");
-    await expect(header.getByText(command, { exact: true })).toHaveCSS("animation-name", "none");
+    const detail = header.getByText(command, { exact: true });
+    await expect(detail).toHaveCSS("animation-name", "none");
+    expect(await renderedTextContrast(detail)).toBeGreaterThanOrEqual(MUTED_TEXT_FLOOR);
+    await header.hover();
+    expect(await renderedTextContrast(detail)).toBeGreaterThanOrEqual(MUTED_TEXT_FLOOR);
+    await page.mouse.move(0, 0);
     const mark = header.locator('[data-stage="command"]');
     await expect(mark.locator(":scope > path")).toHaveCount(2);
     const bounds = await mark.evaluate((element) => {
