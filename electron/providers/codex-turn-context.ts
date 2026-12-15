@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { NO_PROVIDER_HISTORY_REPLAY } from "../../src/lib/providers/canonical-request";
+import { hasSafeWorkspaceIds, isFixedWorkspaceGuidance, NO_PROVIDER_HISTORY_REPLAY } from "../../src/lib/providers/canonical-request";
 import type { CanonicalConversationRequest, CanonicalRetrievedContextPart } from "../../src/lib/providers/provider.types";
 import {
   buildProviderPromptSections,
@@ -7,12 +7,6 @@ import {
 } from "../../src/lib/providers/provider-request-translators";
 import { REPLY_LANGUAGE_CONTEXT_SOURCE_ID, REPLY_LANGUAGE_RULE } from "../../src/lib/supervision/reply-language";
 import { DELEGATED_TASK_INSTRUCTIONS } from "../../src/lib/runs/delegated-task";
-import {
-  STAVE_WORKSPACE_GUIDANCE_CONTENT,
-  STAVE_WORKSPACE_GUIDANCE_SOURCE_ID,
-  STAVE_WORKSPACE_GUIDANCE_TITLE,
-} from "../../src/lib/task-context/current-task-awareness";
-
 export type CodexAdditionalContext = Record<string, {
   kind: "application" | "untrusted";
   value: string;
@@ -22,11 +16,9 @@ export type CodexAdditionalContext = Record<string, {
 // using four UTF-8 bytes per token. Keep the old transport if any value
 // would be truncated, so large attachments and instructions arrive intact.
 const CONTEXT_VALUE_MAX_BYTES = 40_000;
-const WORKSPACE_IDENTIFIER = /^[a-zA-Z0-9:._-]+$/;
 
 function isStaticStaveInstruction(part?: CanonicalRetrievedContextPart) {
-  return (part?.sourceId === STAVE_WORKSPACE_GUIDANCE_SOURCE_ID &&
-    part.title === STAVE_WORKSPACE_GUIDANCE_TITLE && part.content === STAVE_WORKSPACE_GUIDANCE_CONTENT) ||
+  return isFixedWorkspaceGuidance(part) ||
     (part?.sourceId === REPLY_LANGUAGE_CONTEXT_SOURCE_ID &&
     part.title === "Reply language" && part.content === REPLY_LANGUAGE_RULE) ||
     (part?.sourceId === "stave:delegation-rules" &&
@@ -53,9 +45,7 @@ export function buildCodexStructuredTurnPrompt(args: {
     conversation.contextParts.some((part) => part.type === "skill_context" && part.skills.length > 0) ||
     (args.includeImageData !== false &&
       conversation.contextParts.some((part) => part.type === "image_context" && part.dataUrl)) ||
-    [conversation.workspaceId, conversation.taskId].some(
-      (id) => id && !WORKSPACE_IDENTIFIER.test(id),
-    )
+    !hasSafeWorkspaceIds(conversation)
   ) {
     return null;
   }

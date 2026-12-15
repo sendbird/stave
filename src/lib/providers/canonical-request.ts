@@ -19,6 +19,8 @@ import type { SkillPromptContext } from "@/lib/skills/types";
 import {
   STAVE_LATEST_TURN_SUMMARY_SOURCE_ID,
   STAVE_WORKSPACE_GUIDANCE_SOURCE_ID,
+  STAVE_WORKSPACE_GUIDANCE_TITLE,
+  STAVE_WORKSPACE_GUIDANCE_CONTENT,
 } from "@/lib/task-context/current-task-awareness";
 import type {
   CanonicalConversationMessage,
@@ -408,6 +410,15 @@ type CanonicalPromptSection =
   | { kind: "workspace" | "input"; text: string }
   | { kind: "context"; text: string; group: "handoff" | "history" | "evidence"; identity: string; retrieved?: CanonicalRetrievedContextPart };
 
+export function hasSafeWorkspaceIds(request: CanonicalConversationRequest) {
+  return [request.workspaceId, request.taskId].every((id) => !id || /^[a-zA-Z0-9:._-]+$/.test(id));
+}
+
+export function isFixedWorkspaceGuidance(part?: CanonicalRetrievedContextPart) {
+  return part?.sourceId === STAVE_WORKSPACE_GUIDANCE_SOURCE_ID &&
+    part.title === STAVE_WORKSPACE_GUIDANCE_TITLE && part.content === STAVE_WORKSPACE_GUIDANCE_CONTENT;
+}
+
 export function joinCanonicalPromptSections(sections: CanonicalPromptSection[]) {
   return sections.map(({ text }) => text).join("\n\n");
 }
@@ -498,7 +509,9 @@ export function buildCanonicalPromptSections(args: {
     if (
       !includeWorkspaceGuidance &&
       part.type === "retrieved_context" &&
-      FIRST_TURN_ONLY_RETRIEVED_CONTEXT_SOURCE_IDS.has(part.sourceId)
+      FIRST_TURN_ONLY_RETRIEVED_CONTEXT_SOURCE_IDS.has(part.sourceId) &&
+      // Separate system/context fields are rebuilt even on a synced resume.
+      !(args.includeWorkspaceGuidance && isFixedWorkspaceGuidance(part))
     ) {
       return;
     }

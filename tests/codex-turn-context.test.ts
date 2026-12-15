@@ -149,6 +149,12 @@ test("Codex recognizes the fixed workspace instructions without trusting their l
   const turn = await prepare({ conversation, hasEmbeddedStaveLocalMcp: true });
   const guidance = Object.values(turn.additionalContext ?? {}).filter(({ value }) => value.includes(fixed.sourceId));
   expect(guidance.map(({ kind }) => kind)).toEqual(["application", "untrusted"]);
+  const resumed = await prepare({
+    conversation: { ...conversation, resume: { nativeSessionId: "thread", syncedThroughMessageId: "history-message" } },
+    activeResumeSessionId: "thread", hasEmbeddedStaveLocalMcp: true,
+  });
+  const key = Object.keys(turn.additionalContext!).find((key) => turn.additionalContext![key] === guidance[0])!;
+  expect(resumed.additionalContext?.[key]).toEqual(guidance[0]);
 });
 
 test("Codex keeps the same source key when replay and an unrelated attachment disappear", async () => {
