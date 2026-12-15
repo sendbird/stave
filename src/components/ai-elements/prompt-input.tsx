@@ -268,6 +268,7 @@ export function PromptInput(args: PromptInputProps) {
   const pastedTextBlockScope = plainText ? undefined : args.attachmentScopeId ?? workspaceCwd ?? "composer";
   const pastedTextBlocks = usePastedTextBlocks(pastedTextBlockScope);
   const clipboard = usePromptInputClipboardPaste({
+    transferScope: args.transferScope,
     attachmentScopeId: args.attachmentScopeId, workspaceCwd, valueRef, editorRef: promptEditorRef, pastedTextBlockScope,
     onValueChange, restoreSelection: restoreComposerSelection,
     onAttachmentsChange: attachmentsEnabled ? onAttachmentsChange : undefined,

@@ -289,6 +289,8 @@
     "confirmSwitch": "{{agent}} may do more than {{current}} ({{permission}}). Switch from the next turn?"
   },
   "promptInputContextMeter": {
+    "armIdle": "Compact once at 85% after 15s idle (beta)",
+    "cancelIdle": "Cancel idle compaction",
     "ariaLabelCounts": "Conversation context {{percent}} used: {{used}} of {{limit}} tokens, {{remaining}} tokens left",
     "ariaLabel": "Conversation context {{value1}} used",
     "promptInputContextMeter": "Conversation context",

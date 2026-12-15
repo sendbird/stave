@@ -61,3 +61,38 @@ test("resource diagnostics remain available only in developer mode", async ({ pa
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByText("Diagnostics and storage", { exact: true })).toBeVisible();
 });
+
+for (const [lang, theme, width] of [["en", "light", 1280], ["ko", "dark", 720]] as const) {
+  test(`task memory separates shared usage and resumes after visibility changes ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/?stavePreview=resource-manager&discovery=1&lang=${lang}&theme=${theme}`);
+    await page.getByRole("button", { name: lang === "en" ? "Resource Manager" : "리소스 관리자", exact: true }).click();
+    const table = page.getByRole("region", { name: lang === "en" ? "Task memory" : "작업별 메모리" });
+    const active = table.getByRole("row").filter({ hasText: "Investigate memory growth" });
+    const retained = table.getByRole("row").filter({ hasText: "Run project checks" });
+    await expect(active.getByRole("cell").first()).toContainText("MB");
+    await expect(retained.getByRole("cell").first()).toHaveText("—");
+    await expect(retained.getByRole("cell").last()).toHaveText(await active.getByRole("cell").last().innerText());
+    await page.evaluate(() => document.fonts.ready);
+    expect(await table.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    await page.evaluate(() => {
+      const metrics = window.api?.metrics;
+      if (!metrics?.getAppMetrics) throw new Error("Missing fixture metrics");
+      const original = metrics.getAppMetrics.bind(metrics);
+      document.body.dataset.polls = "0";
+      metrics.getAppMetrics = () => {
+        document.body.dataset.polls = String(Number(document.body.dataset.polls) + 1);
+        return original();
+      };
+      Object.defineProperty(document, "hidden", { configurable: true, value: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await page.waitForTimeout(3100);
+    await expect(page.locator("body")).toHaveAttribute("data-polls", "0");
+    await page.evaluate(() => {
+      Reflect.deleteProperty(document, "hidden");
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(page.locator("body")).toHaveAttribute("data-polls", "1", { timeout: 1500 });
+  });
+}

@@ -16,12 +16,12 @@ const TASK_ID = "task-1";
 let db: Database;
 
 function upsert(messages: Row[]) {
-  return upsertTaskMessages({
+  return db.transaction(() => upsertTaskMessages({
     db: db as unknown as BetterSqlite3.Database,
     workspaceId: WORKSPACE_ID,
     taskId: TASK_ID,
     messages,
-  });
+  }))();
 }
 
 function stored(messageId: string) {
@@ -93,6 +93,31 @@ beforeEach(() => {
 });
 
 describe("upsertTaskMessages", () => {
+  test("replaying a window only updates changed rows and repairs inconsistent columns", () => {
+    const first = userMessage({ id: "u", content: "hello", startedAt: "start" });
+    const reply = assistantMessage({ id: "a", content: "hi", partCount: 1, isStreaming: true });
+    const save = () => upsert([first, reply]);
+    save();
+    db.exec(`
+      CREATE TABLE updates(id TEXT);
+      CREATE TRIGGER audit AFTER UPDATE ON messages BEGIN
+        INSERT INTO updates VALUES (NEW.id);
+      END;
+    `);
+    expect(save()).toEqual([]);
+    expect(db.query("SELECT id FROM updates").all()).toEqual([]);
+    reply.content += "!";
+    expect(save()).toEqual([]);
+    expect(stored("a")).toEqual(reply);
+    expect(db.query("SELECT id FROM updates").all()).toEqual([{ id: "ws-1:task-1:a" }]);
+    db.exec("UPDATE messages SET content = 'old' WHERE role = 'user'");
+    expect(save()).toEqual([]);
+    expect(db.query("SELECT content FROM messages WHERE role = 'user'").get()).toEqual({ content: "hello" });
+    db.exec("DELETE FROM messages WHERE role = 'assistant'");
+    expect(save()).toEqual([]);
+    expect(stored("a")).toEqual(reply);
+  });
+
   test("keeps a finished turn when a later message reuses its ids", () => {
     // The turn that a stale renderer lost track of.
     upsert([
@@ -412,4 +437,18 @@ describe("upsertTaskMessages", () => {
     expect(upsert([{ ...user, content: "Hello there" }])).toEqual([]);
     expect(stored("m-1")?.content).toBe("Hello there");
   });
+});
+
+test("a rollback never suppresses a later retry on the same connection", () => {
+  const row = userMessage({ id: "retry", content: "retry this", startedAt: "start" });
+  expect(() => db.transaction(() => {
+    upsert([row]);
+    throw new Error("rollback");
+  })()).toThrow("rollback");
+  expect(stored("retry")).toBeNull();
+  expect(upsert([row])).toEqual([]);
+  expect(stored("retry")?.content).toBe("retry this");
+  db.exec("DELETE FROM messages");
+  expect(upsert([row])).toEqual([]);
+  expect(stored("retry")?.content).toBe("retry this");
 });

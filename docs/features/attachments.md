@@ -2,6 +2,8 @@
 
 Stave lets you attach files, images and other tasks to a chat message, so the model can work from the exact local context instead of guessing from a short text description.
 
+If you switch tasks or workspaces while pasted files or images are loading, they finish attaching to the original task draft while it remains available in this window. Return to that task to check the attachments before sending.
+
 ## When To Use Attachments
 
 - The task depends on a specific file the model cannot infer from the prompt.

@@ -158,13 +158,16 @@ export function selectDescendantProcessMetrics(args: {
         !excludedPids.has(row.pid) &&
         isDescendantOf({ row, rootPid: args.rootPid, rowByPid }),
     )
-    .map((row) => ({
-      pid: row.pid,
-      parentPid: row.parentPid,
-      rssBytes: row.rssBytes,
-      kind: classifyChildProcess({ row, ptyPids, rowByPid }),
-      ...(ownersFor(row.pid) ? { owners: ownersFor(row.pid) } : {}),
-    }));
+    .map((row) => {
+      const owners = ownersFor(row.pid);
+      return {
+        pid: row.pid,
+        parentPid: row.parentPid,
+        rssBytes: row.rssBytes,
+        kind: classifyChildProcess({ row, ptyPids, rowByPid }),
+        ...(owners ? { owners } : {}),
+      };
+    });
 }
 
 async function readProcessTable(): Promise<{

@@ -1,5 +1,7 @@
 {
   "taskAttention": {
+    "approval": "Approval",
+    "question": "Question",
     "needsYou": "Needs you",
     "problem": "Problem",
     "working": "Working",

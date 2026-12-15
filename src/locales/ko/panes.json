@@ -1,5 +1,7 @@
 {
   "taskAttention": {
+    "approval": "승인 요청",
+    "question": "질문",
     "needsYou": "응답 필요",
     "problem": "문제",
     "working": "작업 중",

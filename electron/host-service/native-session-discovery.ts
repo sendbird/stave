@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { resolveCommandCwd } from "../main/utils/command";
@@ -346,6 +345,47 @@ export function createNativeSessionDiscovery(args: {
     void scan();
   }
 
+  type Candidates = ReturnType<typeof collectRecentCodexSessionFiles>;
+  type Metadata = ReturnType<typeof readCodexSessionMeta>;
+  type Poll = (files: Candidates, metadata: Map<string, Metadata>) => void;
+  const codexPolls = new Map<string, {
+    initial: ReturnType<typeof setTimeout>;
+    timer: ReturnType<typeof setInterval>;
+    waiters: Map<Poll, number>;
+  }>();
+
+  // Share one directory walk and one read per candidate within a poll only.
+  // A later poll must see newly created files and completed partial headers.
+  function joinCodexPoll(rootPath: string, earliest: number, poll: Poll) {
+    let group = codexPolls.get(rootPath);
+    if (!group) {
+      const waiters = new Map<Poll, number>();
+      const run = () => {
+        const files = collectRecentCodexSessionFiles({
+          rootPath,
+          earliestMtimeMs: Math.min(...waiters.values()),
+        });
+        const metadata = new Map<string, Metadata>();
+        for (const scan of waiters.keys()) scan(files, metadata);
+      };
+      // Let launches in the same burst join before the first walk. Later
+      // arrivals join the next tick without advancing other tabs' retries.
+      const initial = setTimeout(run, 0);
+      const timer = setInterval(run, CODEX_SESSION_DISCOVERY_POLL_MS);
+      group = { initial, timer, waiters };
+      codexPolls.set(rootPath, group);
+    }
+    group.waiters.set(poll, earliest);
+    return () => {
+      group.waiters.delete(poll);
+      if (!group.waiters.size) {
+        clearTimeout(group.initial);
+        clearInterval(group.timer);
+        codexPolls.delete(rootPath);
+      }
+    };
+  }
+
   function startCodexNativeSessionDiscovery(args: {
     sessionId: string;
     cwd: string;
@@ -358,9 +398,7 @@ export function createNativeSessionDiscovery(args: {
     }
 
     const sessionsRoot = path.join(args.codexHome || path.join(homedir(), ".codex"), "sessions");
-    if (!existsSync(sessionsRoot)) {
-      return;
-    }
+    const earliest = args.startedAtMs - CODEX_SESSION_DISCOVERY_LOOKBACK_MS;
 
     const targetCwd = normalizeSessionCwd(args.cwd);
     let disposed = false;
@@ -371,14 +409,14 @@ export function createNativeSessionDiscovery(args: {
         return;
       }
       disposed = true;
-      clearInterval(intervalId);
+      leavePoll();
       const currentSession = sessions.get(args.sessionId);
       if (currentSession?.disposeNativeSessionDiscovery === stop) {
         currentSession.disposeNativeSessionDiscovery = null;
       }
     };
 
-    const scan = () => {
+    const scan: Poll = (candidates, metadata) => {
       const currentSession = sessions.get(args.sessionId);
       if (
         !currentSession ||
@@ -389,23 +427,23 @@ export function createNativeSessionDiscovery(args: {
         return;
       }
 
-      const candidates = collectRecentCodexSessionFiles({
-        rootPath: sessionsRoot,
-        earliestMtimeMs: args.startedAtMs - CODEX_SESSION_DISCOVERY_LOOKBACK_MS,
-      });
-
       let bestMatch: {
         filePath: string;
         nativeSessionId: string;
         deltaMs: number;
       } | null = null;
 
-      for (const filePath of candidates) {
+      for (const { filePath, mtimeMs } of candidates) {
+        // A later tab may have a narrower lookback than its peers.
+        if (mtimeMs < earliest) break;
         const claimedBy = codexSessionFileClaimByPath.get(filePath);
         if (claimedBy && claimedBy !== args.sessionId) {
           continue;
         }
-        const meta = readCodexSessionMeta({ filePath });
+        if (!metadata.has(filePath)) {
+          metadata.set(filePath, readCodexSessionMeta({ filePath }));
+        }
+        const meta = metadata.get(filePath);
         if (!meta || meta.cwd !== targetCwd) {
           continue;
         }
@@ -451,9 +489,8 @@ export function createNativeSessionDiscovery(args: {
       }
     };
 
-    const intervalId = setInterval(scan, CODEX_SESSION_DISCOVERY_POLL_MS);
+    const leavePoll = joinCodexPoll(sessionsRoot, earliest, scan);
     session.disposeNativeSessionDiscovery = stop;
-    scan();
   }
 
   return {

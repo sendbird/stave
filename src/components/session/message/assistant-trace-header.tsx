@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useVisibleClock } from "../use-visible-clock";
 import * as stylex from "@stylexjs/stylex";
 import { Brain, CirclePause, History } from "lucide-react";
 import { Button } from "@/components/aui/components/Button";
@@ -90,13 +90,8 @@ export function AssistantTraceHeader({
 }
 
 function useElapsed(timing: Pick<ChatMessage, "startedAt" | "completedAt">, isRunning: boolean) {
-  const [nowMs, setNowMs] = useState(Date.now);
   const ticking = isRunning && Boolean(timing.startedAt) && !timing.completedAt;
-  useEffect(() => {
-    if (!ticking) return;
-    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
-    return () => window.clearInterval(timer);
-  }, [ticking]);
+  const nowMs = useVisibleClock(ticking ? timing.startedAt ?? null : null);
   return getTraceElapsedMs(timing, ticking ? nowMs : undefined);
 }
 

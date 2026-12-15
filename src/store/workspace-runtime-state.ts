@@ -1,3 +1,4 @@
+import { MAX_LOADED_TASK_MESSAGES, MAX_LOADED_TASK_MESSAGES_EVICTION_SLACK } from "./task-message-loading";
 import type { WorkspaceMcpAppTab } from "@/lib/panes/mcp-app-tab";
 import type { TaskProviderSessionState } from "@/lib/db/workspaces.db";
 import type {
@@ -229,6 +230,7 @@ function compactWorkspaceSessionMessages(
  * renderer memory for the rest of the run.
  */
 export const MAX_CACHED_WORKSPACE_SESSIONS = 8;
+const CACHED_MESSAGE_BUDGET = 4 * (MAX_LOADED_TASK_MESSAGES + MAX_LOADED_TASK_MESSAGES_EVICTION_SLACK);
 
 /**
  * Drop the least-recently-saved workspace sessions once the cache exceeds its
@@ -271,9 +273,12 @@ export function evictColdWorkspaceRuntimeCacheEntries(args: {
 }) {
   const limit = args.limit ?? MAX_CACHED_WORKSPACE_SESSIONS;
   const entries = Object.entries(args.cache);
-  if (entries.length <= limit) {
-    return args.cache;
-  }
+  // Bound cold transcripts as well as the workspace count. Keep live
+  // sessions and surfaces with in-memory state on their normal lifecycle.
+  const sizes = new Map(entries.map(([id, session]) => [id,
+    Object.values(session.messagesByTask).reduce((n, rows) => n + rows.length, 0)]));
+  let excess = [...sizes.values()].reduce((sum, n) => sum + n, 0) - CACHED_MESSAGE_BUDGET;
+  if (entries.length <= limit && excess <= 0) return args.cache;
 
   const isPinned = (workspaceId: string, session: WorkspaceSessionState) =>
     workspaceId === args.activeWorkspaceId ||
@@ -281,19 +286,16 @@ export function evictColdWorkspaceRuntimeCacheEntries(args: {
     retainedWorkspaceIds.has(workspaceId) ||
     Object.values(session.activeTurnIdsByTask).some((turnId) => Boolean(turnId));
 
-  let evictable = entries.filter(([id, session]) => !isPinned(id, session))
-    .length;
-  const overflow = entries.length - limit;
   const evicted = new Set<string>();
-  for (const [workspaceId, session] of entries) {
-    if (evicted.size >= overflow || evictable === 0) {
-      break;
-    }
-    if (isPinned(workspaceId, session)) {
-      continue;
-    }
-    evicted.add(workspaceId);
-    evictable -= 1;
+  for (const [id, session] of entries) {
+    const overCount = entries.length - evicted.size > limit;
+    if (!overCount && excess <= 0) break;
+    if (isPinned(id, session)) continue;
+    const size = sizes.get(id) ?? 0;
+    if (!overCount && (!size || session.editorTabs.length || session.terminalTabs.length ||
+      session.cliSessionTabs.length || session.lensTabs.length || Object.keys(session.promptDraftByTask).length)) continue;
+    evicted.add(id);
+    excess -= size;
   }
 
   if (evicted.size === 0) {

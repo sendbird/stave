@@ -58,6 +58,9 @@ export function buildConversationTurnActionStateByMessageId(args: {
   runtimeCapabilities?: Record<ProviderId, ProviderRuntimeCapabilities>;
 }): Map<string, ConversationTurnActionState> {
   const stateByMessageId = new Map<string, ConversationTurnActionState>();
+  // During a live turn both actions are disabled. Their reasons depend only
+  // on the provider and this build's capabilities, never on session history.
+  const disabledByProvider = new Map<ProviderId, ConversationTurnActionState>();
   const laterTurnIdsBySession = new Map<string, Set<string>>();
 
   for (let index = args.messages.length - 1; index >= 0; index -= 1) {
@@ -71,6 +74,11 @@ export function buildConversationTurnActionStateByMessageId(args: {
       continue;
     }
 
+    const disabled = disabledByProvider.get(providerId);
+    if (disabled) {
+      stateByMessageId.set(message.id, disabled);
+      continue;
+    }
     const capabilities = getProviderThreadActionCapabilities({ providerId });
     const expectedForkBoundary = providerId === "codex" ? "turn" : "message";
     const runtimeSupportsFork = args.runtimeCapabilities
@@ -143,7 +151,12 @@ export function buildConversationTurnActionStateByMessageId(args: {
       };
     }
 
-    stateByMessageId.set(message.id, { fork, rollback });
+    const state = { fork, rollback };
+    stateByMessageId.set(message.id, state);
+    if (args.hasActiveTurn) {
+      disabledByProvider.set(providerId, state);
+      continue;
+    }
 
     if (sessionKey && nativeTurnId) {
       laterTurnIds.add(nativeTurnId);

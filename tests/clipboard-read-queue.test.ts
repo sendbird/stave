@@ -81,3 +81,22 @@ test("image read errors and oversized results reject instead of leaving paste pe
     else Reflect.deleteProperty(globalThis, "FileReader");
   }
 });
+
+test("returning to a draft waits for pending transfers in order and isolates other tasks", async () => {
+  const { draftTransfers } = await import("../src/components/ai-elements/draft-transfer-queue");
+  const results: string[] = [];
+  let finish!: (value: string) => void;
+  const first = draftTransfers("one").enqueue(
+    () => new Promise<string>(resolve => { finish = resolve; }),
+    value => results.push(value),
+  );
+  const returned = draftTransfers("one");
+  expect(returned.isPending()).toBe(true);
+  expect(draftTransfers("two").isPending()).toBe(false);
+  const second = returned.enqueue(async () => "second", value => results.push(value));
+  await Promise.resolve();
+  finish("first");
+  await Promise.all([first, second]);
+  expect(results).toEqual(["first", "second"]);
+  expect(draftTransfers("one").isPending()).toBe(false);
+});

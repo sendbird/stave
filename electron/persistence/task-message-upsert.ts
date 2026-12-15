@@ -154,6 +154,36 @@ function carryStoredAnswers(args: {
   return carried > 0 ? { ...args.message, parts } : args.message;
 }
 
+// Reuse the compiled SQL only. Each transaction must read the current rows,
+// including writes from another connection and changes following rollback.
+const prepared = new WeakMap<Database.Database, ReturnType<typeof prepareStatements>>();
+
+function prepareStatements(db: Database.Database) {
+  const upsert = db.prepare(UPSERT_TASK_MESSAGE_SQL);
+  const readStoredJson = db.prepare("SELECT message_json FROM messages WHERE id = ?");
+  // Only skip inside the snapshot transaction. Compare the projected columns
+  // too, so a replay can still repair a partial row without masking conflicts.
+  const compare = db.prepare(`SELECT 1 FROM messages WHERE id = ? AND workspace_id = ? AND task_id = ?
+        AND role = ? AND model = ? AND provider_id = ? AND content = ?
+        AND is_streaming = ? AND parts_json = ? AND message_json = ?`);
+  const conflict = db.prepare(`SELECT role,
+          json_extract(message_json, '$.turnId') AS turn_id,
+          json_extract(message_json, '$.startedAt') AS started_at,
+          message_json
+        FROM messages WHERE id = ?`);
+  const carry = db.prepare("UPDATE messages SET message_json = ? WHERE id = ?");
+  return { upsert, readStoredJson, compare, conflict, carry };
+}
+
+function statementsFor(db: Database.Database) {
+  let statements = prepared.get(db);
+  if (!statements) {
+    statements = prepareStatements(db);
+    prepared.set(db, statements);
+  }
+  return statements;
+}
+
 /**
  * Upserts a task's messages and returns the writes the conflict guard refused.
  * Refused writes keep the stored row; they are logged with ids only, never
@@ -168,8 +198,8 @@ export function upsertTaskMessages(args: {
   if (args.messages.length === 0) {
     return [];
   }
-  const upsert = args.db.prepare(UPSERT_TASK_MESSAGE_SQL);
-  const readStoredJson = args.db.prepare("SELECT message_json FROM messages WHERE id = ?");
+  const { upsert, readStoredJson, compare, conflict, carry } = statementsFor(args.db);
+  const unchanged = args.db.inTransaction ? compare : null;
   const skipped: SkippedTaskMessageWrite[] = [];
   for (const incoming of args.messages) {
     const rowId = `${args.workspaceId}:${args.taskId}:${incoming.id}`;
@@ -180,7 +210,7 @@ export function upsertTaskMessages(args: {
             ?.message_json ?? null)
         : null,
     });
-    const result = upsert.run(
+    const values = [
       rowId,
       args.workspaceId,
       args.taskId,
@@ -191,28 +221,20 @@ export function upsertTaskMessages(args: {
       message.isStreaming ? 1 : 0,
       "[]",
       JSON.stringify(message),
-    );
+    ];
+    if (unchanged?.get(...values)) continue;
+    const result = upsert.run(...values);
     if (result.changes > 0) {
       continue;
     }
-    const stored = args.db
-      .prepare(
-        `SELECT role,
-          json_extract(message_json, '$.turnId') AS turn_id,
-          json_extract(message_json, '$.startedAt') AS started_at,
-          message_json
-        FROM messages WHERE id = ?`,
-      )
-      .get(rowId) as StoredMessageIdentityRow | undefined;
+    const stored = conflict.get(rowId) as StoredMessageIdentityRow | undefined;
     const reason = classifySkippedWrite({ stored, message });
     const interactions =
       reason === "regression" && stored?.message_json
         ? mergeInteractionStates({ storedJson: stored.message_json, incoming: message })
         : null;
     if (interactions) {
-      args.db
-        .prepare("UPDATE messages SET message_json = ? WHERE id = ?")
-        .run(interactions.json, rowId);
+      carry.run(interactions.json, rowId);
     }
     skipped.push({
       messageId: message.id,

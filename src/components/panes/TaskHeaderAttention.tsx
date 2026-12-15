@@ -46,7 +46,8 @@ export function TaskHeaderAttention({ taskId }: { taskId: string }) {
     agentRunWorking: agentRun?.agentRun.state === "running" && !activeAgentRunAttentionKind(agentRun),
   }), [taskId, workspaceId, activeTurnId, liveItems, bridgeItems, notifications, agentRun]);
   const { key, state } = presentation[attention.state];
-  const label = t(key);
+  const label = attention.reason === "approval" ? t("taskAttention.approval")
+    : attention.reason === "user-input" ? t("taskAttention.question") : t(key);
   if (!task) return null;
   const mark = <StateMark state={state} size="xs" showLabel label={label} />;
   // A state with something to answer opens it; the others only say how the task stands.

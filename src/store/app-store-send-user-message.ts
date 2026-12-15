@@ -286,7 +286,7 @@ export function createSendUserMessageAction(args: {
     preservePromptDraft,
     fileContexts,
     imageContexts,
-    submitIntent,
+    submitIntent: requestedIntent, idleCompact,
     turnOrigin,
     queuedTurnId,
     usageLimitResume,
@@ -421,6 +421,12 @@ export function createSendUserMessageAction(args: {
       ? history.filter((message) => message.turnId !== turnId && readMessageIdTurnId({ taskId: resolvedTaskId, id: message.id }) !== turnId)
       : history;
     const existingHistory = withoutPriorAttempt(taskWorkspaceSession.messagesByTask[resolvedTaskId] ?? []);
+    if (idleCompact && (hasActiveTurn || !idleCompact.isCurrent())) return { status: "blocked" };
+    // The native compact turn cannot accept steering. Keep fresh input in the normal task queue.
+    const submitIntent = requestedIntent === "steer" && !queuedTurnId && !declinePendingApprovals && task?.provider === "codex" && hasActiveTurn &&
+      existingHistory.some(m => m.role === "user" && m.content.trim().toLowerCase() === "/compact" &&
+        (m.turnId ?? readMessageIdTurnId({ taskId: resolvedTaskId, id: m.id })) === taskWorkspaceSession.activeTurnIdsByTask[resolvedTaskId])
+      ? "queue" : requestedIntent;
     // A steer that declines the pending approvals may pass: the steer branch
     // declines them once nothing else can refuse the message.
     if (findLatestPendingApproval({ messages: existingHistory }) && !(declinePendingApprovals && hasActiveTurn && submitIntent === "steer")) {
@@ -941,7 +947,8 @@ export function createSendUserMessageAction(args: {
         filterMessages: withoutPriorAttempt,
       });
       const preparedHistory = pendingHistory instanceof Promise ? await pendingHistory : pendingHistory;
-      if (!preparedHistory || (usageLimitResume && !usageLimitResume.isCurrent())) {
+      if (!preparedHistory || (idleCompact && (provider !== "codex" || preparedHistory.cursor?.nativeSessionId !== idleCompact.nativeId ||
+        !idleCompact.isCurrent())) || (usageLimitResume && !usageLimitResume.isCurrent())) {
         submittedPromptDraft.restore();
         return { status: "blocked" } satisfies SendUserMessageResult;
       }

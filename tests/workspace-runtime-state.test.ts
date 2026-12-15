@@ -244,6 +244,15 @@ describe("workspace runtime cache eviction", () => {
     return Object.fromEntries(ids.map((id) => [id, sessionWith()] as const));
   }
 
+  test("reclaims cold transcript windows before the workspace cap without dropping live work", () => {
+    const cache = cacheOf(["active", "busy", "old", "new", "last"]);
+    for (const session of Object.values(cache)) session.messagesByTask = { t: Array(480) };
+    cache.busy!.activeTurnIdsByTask.t = "running";
+    const next = evictColdWorkspaceRuntimeCacheEntries({ cache, activeWorkspaceId: "active" });
+    expect(Object.keys(next)).toEqual(["active", "busy", "new", "last"]);
+    expect(next.busy).toBe(cache.busy);
+  });
+
   test("keeps the cache at its cap by dropping the oldest entries", () => {
     const ids = Array.from({ length: 12 }, (_, index) => `ws-${index}`);
     const next = evictColdWorkspaceRuntimeCacheEntries({

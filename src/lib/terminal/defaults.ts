@@ -46,3 +46,5 @@ export const DEFAULT_TERMINAL_FONT_WEIGHT = 400;
  * Latin bold. 700 puts both scripts on their family's Bold cut.
  */
 export const DEFAULT_TERMINAL_FONT_WEIGHT_BOLD = 700;
+
+export const TERMINAL_SEARCH_HIGHLIGHT_LIMIT = 1000;

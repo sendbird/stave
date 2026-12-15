@@ -12,7 +12,7 @@ import { SearchAddon } from "@xterm/addon-search";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Terminal as XTerm } from "@xterm/xterm";
-import { DEFAULT_TERMINAL_FONT_WEIGHT, DEFAULT_TERMINAL_FONT_WEIGHT_BOLD } from "@/lib/terminal/defaults";
+import { TERMINAL_SEARCH_HIGHLIGHT_LIMIT, DEFAULT_TERMINAL_FONT_WEIGHT, DEFAULT_TERMINAL_FONT_WEIGHT_BOLD } from "@/lib/terminal/defaults";
 import { TerminalOutputScheduler } from "@/lib/terminal/terminal-output-scheduler";
 import {
   focusTerminalInstanceSurface,
@@ -450,7 +450,7 @@ export function useTerminalInstance(
       for (const [name, addon] of [
         ["unicode11", new Unicode11Addon()],
         ["web-links", new WebLinksAddon()],
-        ["search", new SearchAddon()],
+        ["search", new SearchAddon({ highlightLimit: TERMINAL_SEARCH_HIGHLIGHT_LIMIT })],
       ] as const) {
         try {
           terminal.loadAddon(addon);

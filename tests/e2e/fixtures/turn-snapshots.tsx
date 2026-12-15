@@ -1,3 +1,4 @@
+import { Profiler } from "react";
 import { createRoot } from "react-dom/client";
 import * as stylex from "@stylexjs/stylex";
 import { applyAppLocale } from "@/i18n";
@@ -103,7 +104,11 @@ createRoot(document.getElementById("root")!).render(
         <div className={sx(styles.row)}>
           {params.get("layout") === "inline-row" ? inlineRow : <>
             <ConversationTurnActions taskId={taskId} messageId="assistant-first" state={state} variant="preview" />
-            <div data-testid="second-turn-files"><TurnFileActions taskId={taskId} messageId="assistant-second" /></div>
+            <div data-testid="second-turn-files">
+              <Profiler id="second-turn" onRender={() => performance.mark("second-turn-commit")}>
+                <TurnFileActions taskId={taskId} messageId="assistant-second" />
+              </Profiler>
+            </div>
             <ForkReturnAction taskId={taskId} messageId="assistant-second" />
             <UndoFileRestore taskId={taskId} />
           </>}

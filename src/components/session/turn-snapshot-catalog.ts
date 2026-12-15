@@ -1,9 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { shallow } from "zustand/vanilla/shallow";
 import type { TurnSnapshotSkipReason } from "@/lib/turn-snapshots";
 import type { TurnSnapshotCatalogView } from "./turn-file-action-availability";
-
-/** Dispatched after a restore or undo so every view of the task reloads its snapshots. */
-export const TURN_FILE_RESTORE_EVENT = "stave-file-restore";
 
 export interface TurnSnapshotCatalog extends TurnSnapshotCatalogView {
   canUndo: boolean;
@@ -28,17 +26,36 @@ export function refreshTurnSnapshotCatalog(workspaceId: string, taskId: string):
   if (!api) return Promise.resolve();
   const request = api.list({ workspaceId, taskId })
     .then((result) => {
-      catalogs.set(key, {
+      if (pending.get(key) !== request) return;
+      const next: TurnSnapshotCatalog = {
         snapshotTurnIds: new Set(result.snapshots.map((snapshot) => snapshot.turnId)),
         skipped: new Map(result.skipped.map((skip) => [skip.turnId, skip.reason] as [string, TurnSnapshotSkipReason])),
         canUndo: result.canUndo,
-      });
+      };
+      // Focus refreshes often return the same view. Keep the snapshot identity
+      // so the rail and every mounted file action can skip the update.
+      const previous = catalogs.get(key);
+      if (
+        previous &&
+        previous.canUndo === next.canUndo &&
+        shallow(previous.snapshotTurnIds, next.snapshotTurnIds) &&
+        shallow(previous.skipped, next.skipped)
+      ) return;
+      catalogs.set(key, next);
       emit(key);
     })
     .catch(() => {})
-    .finally(() => { pending.delete(key); });
+    .finally(() => {
+      if (pending.get(key) === request) pending.delete(key);
+    });
   pending.set(key, request);
   return request;
+}
+
+/** Supersede any read started before this task's restore or undo. */
+export function refreshAfterRestore(workspaceId: string, taskId: string) {
+  pending.delete(keyOf(workspaceId, taskId));
+  void refreshTurnSnapshotCatalog(workspaceId, taskId);
 }
 
 function subscribe(key: string, listener: () => void) {
@@ -79,7 +96,7 @@ export function useTurnHasSnapshot(workspaceId: string | undefined, taskId: stri
 
 /**
  * Task-level owner of the catalog. It reloads on mount, when a turn finishes
- * (`refreshKey`), after a restore, and when the window regains focus.
+ * (`refreshKey`) and when the window regains focus.
  */
 export function useTurnSnapshotCatalog(workspaceId: string | undefined, taskId: string, refreshKey?: unknown): TurnSnapshotCatalog {
   const catalog = useCatalogValue(workspaceId, taskId, identity);
@@ -87,10 +104,8 @@ export function useTurnSnapshotCatalog(workspaceId: string | undefined, taskId: 
     if (!workspaceId) return;
     const refresh = () => { void refreshTurnSnapshotCatalog(workspaceId, taskId); };
     refresh();
-    window.addEventListener(TURN_FILE_RESTORE_EVENT, refresh);
     window.addEventListener("focus", refresh);
     return () => {
-      window.removeEventListener(TURN_FILE_RESTORE_EVENT, refresh);
       window.removeEventListener("focus", refresh);
     };
   }, [workspaceId, taskId, refreshKey]);

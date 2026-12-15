@@ -1,3 +1,4 @@
+import { useVisibleClock } from "./use-visible-clock";
 import { AgentLine } from "@/components/aui/components/AgentSummary";
 import { openExchangeProgress, openSubagentCallProgress, openWorkGraphAgentProgress } from "@/components/agent-progress/open-agent-progress";
 import { i18n, useTranslation } from "@/i18n";
@@ -151,21 +152,7 @@ const TURN_ACTIVITY_CONTENT_THROTTLE_MS = 120;
 
 /** A one-second clock that runs only while the turn it names is live. */
 export function useTurnClock(activeTurnId: string | null) {
-  const [now, setNow] = useState(() => Date.now());
-
-  useEffect(() => {
-    if (!activeTurnId) {
-      return;
-    }
-    const timer = window.setInterval(() => {
-      setNow(Date.now());
-    }, 1000);
-    return () => {
-      window.clearInterval(timer);
-    };
-  }, [activeTurnId]);
-
-  return now;
+  return useVisibleClock(activeTurnId);
 }
 
 function getCurrentTurnWorkItems(args: {

@@ -152,6 +152,7 @@
     "copyFailed": "Couldn't copy to the clipboard"
   },
   "transcriptFind": {
+    "atLeast": "{{total}}+ matches",
     "previous": "Previous match",
     "next": "Next match",
     "close": "Close",

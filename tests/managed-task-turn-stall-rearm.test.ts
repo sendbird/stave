@@ -226,3 +226,13 @@ describe("managed task refresh adopting an in-flight turn", () => {
     }
   });
 });
+
+test("a refresh started before a task switch cannot pull the reader back or arm stale activity", async () => {
+  const { useAppStore } = await setupAdoptedManagedTurn({ turnCompletedAt: null });
+  const refresh = useAppStore.getState().refreshActiveManagedTask();
+  useAppStore.setState({ activeTaskId: "task-b", tasks: [MANAGED_TASK, { ...MANAGED_TASK, id: "task-b" }] });
+  await refresh;
+  expect(useAppStore.getState().activeTaskId).toBe("task-b");
+  expect(useAppStore.getState().activeTurnIdsByTask["task-a"]).toBeUndefined();
+  expect(useAppStore.getState().providerTurnActivityByTask["task-a"]).toBeUndefined();
+});

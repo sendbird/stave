@@ -1,3 +1,4 @@
+import { startVisibleInterval } from "@/lib/performance/visible-interval";
 import { useAppStore } from "@/store/app.store";
 import { OPEN_RESOURCE_MANAGER_EVENT } from "./resource-manager-events";
 import { formatPercent } from "@/i18n/format";
@@ -225,7 +226,6 @@ export function MemoryUsagePopover({
     useState<StorageCleanupReport | null>(null);
   const [storageBusy, setStorageBusy] = useState(false);
   const [storageMessage, setStorageMessage] = useState<string | null>(null);
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const samplesRef = useRef<ResourceMetricSample[]>([]);
   /**
    * A dialog opened with the mouse must not hand its trigger a keyboard focus
@@ -338,24 +338,9 @@ export function MemoryUsagePopover({
   );
 
   useEffect(() => {
-    if (!open) {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
-      return;
-    }
-
+    if (!open) return;
     setLoading(true);
-    fetchMetrics();
-    intervalRef.current = setInterval(fetchMetrics, 3000);
-
-    return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
-      }
-    };
+    return startVisibleInterval(fetchMetrics, 3000);
   }, [open, fetchMetrics]);
 
   // Working-set (RSS) figures count pages the allocator has already released

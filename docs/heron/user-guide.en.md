@@ -270,7 +270,7 @@ S --> U: Reply · changed files · summary
 
 **Reading and composing**: code blocks without a language have no syntax colors. In a finished reply, a table of plain text sorts when you select a column header and gets a **Filter rows** field past 10 rows; `$…$`, `$$` blocks and `math` fences are typeset as math; `json` fences show a folding tree with **Show code**; and `ansi`, `console`, `terminal` and `output` fences show terminal colors. The composer follows the conversation reading size. Side chat answers, run prompts and quoted answers in panels follow your message and code sizes. The minimal composer scales its monospace text and caret together.
 
-**Task header** shows **Needs you**, **Problem**, **Working**, **Done · unseen**, or **Idle**. Select **Needs you** or **Problem** to jump to the waiting request, failed turn, Agent Run, or Tars decision or report. The header works in Review too. Approvals and delegated requests open in the composer, and stage sign-offs open the stage in Review. Use the PR status control for check failures, conflicts and requested changes.
+**Task header** shows **Approval**, **Question**, **Needs you**, **Problem**, **Working**, **Done · unseen**, or **Idle**. Select **Approval**, **Question**, **Needs you** or **Problem** to jump to the waiting request, failed turn, Agent Run, or Tars decision or report. The header works in Review too. Approvals and delegated requests open in the composer, and stage sign-offs open the stage in Review. Use the PR status control for check failures, conflicts and requested changes.
 
 **Approvals**: when the AI wants a tool that needs permission, a row with **Allow once**, **Always allow** and **Deny** appears above the composer. **Always allow** shows on every approval surface whenever the grant can be kept: by the provider itself, or as an entry in your trusted approvals. A saved Bash approval covers this command and added plain arguments. The row shows a risk the request reports, such as **Network access**. Its disclosure names a subagent that asked and adds **guide instead** and **Deny & guide**. Typing while an approval waits turns the send button into **Decline and steer**. Cmd/Ctrl+Enter allows the request once on the row, in an approval card and in Bridge and notification rows; a plain Enter never allows it, and Esc never denies it. If the provider does not confirm a sent decision within about 30 seconds while the request is still waiting, the row says **Couldn't confirm delivery** and offers the decisions again. A request nobody answers is denied automatically after a time limit, and the card and the row's disclosure say when (**Auto-denies at 16:24 if nobody answers**). After **Always allow**, the answered card shows **Trusted: <entry> · Remove**, and **Remove** takes the entry back out.
 
@@ -293,6 +293,8 @@ Tool output, reasoning, and folded tool groups load their bodies on first open a
 **Quiet turns**: a running tool, provider retry or background task can keep a quiet turn open. Stave warns after 20 minutes without updates and stops it after 60 minutes of silence. If the provider reports no activity, Stave offers to continue from a new message after five minutes and stops the turn after 20 minutes. It keeps waiting while an approval or blocking question needs your answer. Open an earlier turn in the Task panel to see the decision and its reason.
 
 **Silent turns in a Run**: a turn that a Run or a delegated Agent started is also watched with no window open. After 5 minutes without a first response, or 10 minutes of silence while it runs, Stave nudges the agent once in its own conversation. After 5 more silent minutes it stops the turn and starts it again with the same instruction. After two restarts that stay silent, the stage becomes **Stuck** with **No response from the agent** (or **from the helper**), and you can use **Retry stage** or **Stop run**. Time is not counted while a tool runs, an approval or question waits, or the Run is paused or at a usage limit.
+
+Pasted files and images finish loading in the original task draft when you switch tasks or workspaces in this window. Return to that task to check them before sending.
 
 **Drafts and recent models** beside the paperclip holds one draft per task until the window closes. Restore it into an empty composer or swap the two drafts, including attachments and staged comments. The menu also recalls up to three model and effort combinations for the current account in this window. A missing model or effort stays unavailable.
 
@@ -437,6 +439,7 @@ Stave attaches the selected instructions to that message. Configure each provide
   On a task with a saved handoff record, the newest reply's action row offers **New task from handoff**. Check the goal, decisions, verified results or remaining work you need and review the preview: Stave creates a task in the same workspace whose draft holds only those items and a link to the source task. It does not send, and the source conversation is not included. If the record changed after you opened the dialog, nothing is created and you are asked to reopen it. Fork is unchanged.
 - **Enhance prompt**: the wand icon in the composer rewrites your request. In **Settings > Models > Background AI > Prompt enhancement > Rewrite depth**, **Clarify** (the default) improves wording and structure. **Sharpen** keeps the same scope and adds how to investigate and verify the work. For wording-only tasks such as translating a button label, it keeps the requested output format. When a vague symptom could mean different things, it asks the agent what to check before choosing a target. The **Prompt enhanced** toast offers **Undo** and **View changes**, which shows removed words struck through and added words underlined, with **Keep** and **Revert to original**. Before sending, check that the rewrite keeps your language and scope, and preserves paths and `$skill` tokens exactly.
 - **Context meter**: in the composer, shows how full the conversation is and the tokens left. For Claude, **Composition** lists what fills it (system prompt, tools, MCP tools, memory files, skills and an estimated conversation); other providers report only the total. **Compact context** shortens a long conversation. Wide composers show used / limit tokens; narrow composers show the percentage. During compaction, the notice shows elapsed time when known; inactive restored messages stop counting.
+- **Idle compaction (beta)**: when a completed Codex reply reports at least 85% usage for its native session, open the meter to schedule one compaction after 15 seconds of inactivity. Keep the task focused with no draft or pending requests. Switch tasks or cancel in the meter to disarm it. Summarizing can consume quota. Messages sent during compaction wait in the queue.
 - **Macros**: in the composer toolbar, opens your saved macros with a search over name, `!slug` and description.
 
 @page safety | Working | Permissions and safety | guide
@@ -1651,7 +1654,7 @@ history. Archived tasks remain read-only with an **Archived · Restore** banner 
 An indexing progress notice appears while existing history is being prepared.
 Content stays local and is never sent to a provider by search.
 
-In a terminal, Cmd+F / Ctrl+F searches the retained terminal buffer. Enter and Shift+Enter move between matches; Escape closes the search. The terminal header shows Running or the completed command's exit code.
+In a terminal, Cmd+F / Ctrl+F searches the retained terminal buffer. Matches are highlighted. The counter shows your position and the total below 1,000 matches. At the limit it shows 1000+ matches. Enter and Shift+Enter move between matches; Escape closes the search. The terminal header shows Running or the completed command's exit code.
 
 If a terminal or CLI view stops responding during heavy output, the command can continue running. The view shows a notice that some live output may be missing.
 
@@ -1834,6 +1837,8 @@ The command palette includes Compare models, Schedules, Clean up workspaces,
 Bridge, Agents, Performance, Resource Manager and Secret requests, with
 short descriptions. Resource Manager also opens from Settings > General
 without Developer mode.
+
+In Resource Manager, **Task memory** lists tasks with known processes. Shared memory appears in each related row, so do not add the shared values together.
 
 When a message waits behind a running turn, a one-line hint offers to enable
 mid-turn steering. It stays off until you enable it.

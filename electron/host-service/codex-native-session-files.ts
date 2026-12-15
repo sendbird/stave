@@ -1,20 +1,36 @@
 /**
  * Locates the Codex CLI rollout file that belongs to a freshly spawned native
  * CLI session, so Stave can adopt its native session id.
- *
- * Extracted verbatim from `terminal-runtime.ts` to keep that file within the
- * max-lines ratchet; no behavior changed. The inlined `normalizeSessionCwd` call
- * is `resolveCommandCwd({ cwd })`, exactly as before.
  */
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { closeSync, openSync, readSync, readdirSync, statSync } from "node:fs";
+import { StringDecoder } from "node:string_decoder";
 import path from "node:path";
 import { resolveCommandCwd } from "../main/utils/command";
 
+// Polling needs only the header. Decode across chunk boundaries because the
+// session metadata can contain long instructions and multibyte paths.
+function readHeader(filePath: string): string {
+  const fd = openSync(filePath, "r");
+  try {
+    const buffer = Buffer.allocUnsafe(16 * 1024);
+    const decoder = new StringDecoder("utf8");
+    let header = "";
+    for (;;) {
+      const count = readSync(fd, buffer, 0, buffer.length, null);
+      if (!count) return header + decoder.end();
+      const chunk = buffer.subarray(0, count);
+      const newline = chunk.indexOf(10);
+      if (newline >= 0) return header + decoder.end(chunk.subarray(0, newline));
+      header += decoder.write(chunk);
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
 export function readCodexSessionMeta(args: { filePath: string }) {
   try {
-    const firstLine = readFileSync(args.filePath, "utf8")
-      .split("\n", 1)[0]
-      ?.trim();
+    const firstLine = readHeader(args.filePath).trim();
     if (!firstLine) {
       return null;
     }
@@ -49,7 +65,7 @@ export function collectRecentCodexSessionFiles(args: {
   rootPath: string;
   earliestMtimeMs: number;
 }) {
-  const recentFiles: string[] = [];
+  const recentFiles: { filePath: string; mtimeMs: number }[] = [];
   const stack = [args.rootPath];
 
   while (stack.length > 0) {
@@ -80,18 +96,11 @@ export function collectRecentCodexSessionFiles(args: {
         continue;
       }
       if (stats.mtimeMs >= args.earliestMtimeMs) {
-        recentFiles.push(fullPath);
+        recentFiles.push({ filePath: fullPath, mtimeMs: stats.mtimeMs });
       }
     }
   }
 
-  recentFiles.sort((left, right) => {
-    try {
-      return statSync(right).mtimeMs - statSync(left).mtimeMs;
-    } catch {
-      return 0;
-    }
-  });
-
+  recentFiles.sort((left, right) => right.mtimeMs - left.mtimeMs);
   return recentFiles;
 }

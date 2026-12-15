@@ -1,3 +1,4 @@
+import { startVisibleInterval } from "@/lib/performance/visible-interval";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui";
 import { sx } from "@/components/aui/utils/stylex";
@@ -41,9 +42,8 @@ export function WorkspaceExecutionControls() {
       } catch { if (mounted.current) { setLoaded(false); setMessage({ key: "statusUnavailable" }); } }
       finally { pending = false; }
     };
-    void read();
-    const timer = setInterval(() => void read(), 5000);
-    return () => { mounted.current = false; clearInterval(timer); };
+    const stop = startVisibleInterval(read, 5000);
+    return () => { mounted.current = false; stop(); };
   }, []);
 
   const update = async (workspaceId: string, action: "stop" | "resume") => {

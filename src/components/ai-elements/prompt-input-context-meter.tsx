@@ -119,6 +119,7 @@ export function PromptInputContextMeter(args: {
   compactAvailable: boolean;
   compactDisabled: boolean;
   compactPending?: boolean;
+  idleCompact?: { enabled: boolean; toggle: () => void };
   compactDisabledReason?: string;
   onCompact?: () => void;
   /** The provider the reading came from; enables the composition section. */
@@ -219,6 +220,12 @@ export function PromptInputContextMeter(args: {
               state={breakdown}
               usedTokens={resolveUsedTokens(args.usage)}
             />
+          ) : null}
+          {args.idleCompact ? (
+            <Button type="button" size="sm" variant="outline" aria-pressed={args.idleCompact.enabled}
+              className={sx(contextMeterStyles.compactButton)} onClick={args.idleCompact.toggle}>
+              {i18n.t(args.idleCompact.enabled ? "composer:promptInputContextMeter.cancelIdle" : "composer:promptInputContextMeter.armIdle")}
+            </Button>
           ) : null}
           {args.compactAvailable && args.onCompact ? (
             <Button

@@ -5,7 +5,7 @@ for (const lang of ["en", "ko"] as const) {
     test(`task header opens the exact pending question from Review in ${lang}, ${theme}`, async ({ page }) => {
       const width = theme === "light" ? 420 : 850;
       await page.goto(`/?stavePreview=task-panel&attention=1&task=agent-run&older=question&panelWidth=${width}&lang=${lang}&theme=${theme}`);
-      const label = lang === "ko" ? "응답 필요" : "Needs you";
+      const label = lang === "ko" ? "질문" : "Question";
       const status = page.getByRole("button", { name: label, exact: true });
       await expect(status).toBeVisible();
       await expect(page.getByText(lang === "ko" ? /확인이 필요합니다 \(/ : /Needs your attention \(/)).toHaveCount(0);
@@ -33,7 +33,7 @@ test("the header selects the exact approval in a composer queue", async ({ page 
   await expect(queue.locator('[data-approval-request-id="preview-live-approval"]')).toBeVisible();
   await page.getByTestId("pane-header-mode-switch").getByRole("radio", { name: /^Review/ }).click();
   await expect(page.getByTestId("task-review-surface")).toBeVisible();
-  await page.getByRole("button", { name: "Needs you", exact: true }).click();
+  await page.getByRole("button", { name: "Approval", exact: true }).click();
   await expect(queue.locator('[data-approval-request-id="preview-first-approval"]')).toBeVisible();
   await expect(queue).toBeFocused();
 });
