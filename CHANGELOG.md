@@ -1,3 +1,13 @@
+## [0.37.4](https://github.com/sendbird/stave/compare/v0.37.3...v0.37.4) (2026-12-15)
+
+### Changes
+
+- Keep your reading position when you drag the scrollbar immediately after collapsing a chat section.
+- Read compact stage summaries in the Task panel while keeping your preferred message size in the conversation.
+- Open the PR from the result heading, expand long summaries beside stage titles, and find disclosure arrows on the right throughout the panel.
+
+References: [#1182](https://github.com/sendbird/stave/pull/1182), [#1184](https://github.com/sendbird/stave/pull/1184)
+
 ## [0.37.3](https://github.com/sendbird/stave/compare/v0.37.2...v0.37.3) (2026-12-15)
 
 ### Changes
