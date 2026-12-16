@@ -115,6 +115,9 @@ export const traceScenarios: TraceScenario[] = [
     text("I’ve located the trace renderer. I’ll check how the timeline behaves at narrow widths before changing the layout."),
     command("narrow-check", "bun run test:ui-layout", "input-available"),
   ]),
+  scenario("thinking", "session:traceFoldingPreview.thinkingScenario", true, [
+    { type: "thinking", text: "I’ll check how the header differs between an active command and a reasoning step.", isStreaming: true },
+  ]),
   scenario("running-with-failure", "session:traceFoldingPreview.runningFailureScenario", true, [
     ...reads.slice(0, 4),
     failedCheck,

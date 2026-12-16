@@ -29,6 +29,7 @@
     "description": "헤더를 펼쳐 이전 단계를 확인하세요.",
     "darkMode": "다크 모드",
     "runningScenario": "실행 중 · 25개 단계와 중간 메시지",
+    "thinkingScenario": "추론 중인 턴",
     "runningFailureScenario": "실행 중 · 실패한 단계 있음",
     "finishedScenario": "종료 · 모든 단계 성공",
     "finishedFailureScenario": "종료 · 실패한 단계 있음",
@@ -784,7 +785,7 @@
       "command": "{{target}} 실행 중",
       "search": "{{target}} 검색 중",
       "web": "{{target}} 조회 중",
-      "tool": "{{tool}} 사용 중"
+      "tool": "{{target}} 사용 중"
     },
     "subagents": "하위 작업 결과",
     "openChild": "작업 열기",

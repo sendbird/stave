@@ -52,18 +52,29 @@ export function AssistantTraceHeader({
     ? t("session:assistantTrace.foldedSteps", { count: history.stepCount, steps: formatNumber(history.stepCount) })
     : null;
   if (approvalPending && !history) return null;
+  const live = isRunning && !waiting && !approvalPending && !runFailed;
+  const actionClass = sx(textShimmer.sweep, textShimmer.foregroundTone);
+  const labelContent = live
+    ? activity
+      ? activity.parts.map((part, index) => (
+          <span key={index} className={part.kind === "action" ? actionClass : sx(styles.detail)}>
+            {part.text}
+          </span>
+        ))
+      : <span className={actionClass}>{label}</span>
+    : approvalPending ? (steps ?? t("session:taskPanel.activity")) : label;
   const content = (
     <>
       <InlineDisclosureIcon disclosure={Boolean(history)} open={history?.open ?? false}>
         {approvalPending ? <History aria-hidden size={controlIconSizes.md} /> : glyph}
       </InlineDisclosureIcon>
       <span
-        className={sx(styles.label, isRunning && !waiting && !approvalPending && !runFailed && textShimmer.sweep)}
+        className={sx(styles.label)}
         title={approvalPending ? undefined : label}
         data-trace-streaming-part={isRunning ? "activity" : undefined}
         data-trace-streaming-label={isRunning ? "" : undefined}
       >
-        {approvalPending ? (steps ?? t("session:taskPanel.activity")) : label}
+        {labelContent}
       </span>
       {steps && !isRunning && !approvalPending ? <span className={sx(styles.meta)}>{steps}</span> : null}
     </>
@@ -114,6 +125,9 @@ const styles = stylex.create({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
+  },
+  detail: {
+    color: `color-mix(in oklab, ${vars["--aui-color-text-muted"]} 80%, ${vars["--aui-color-text-subtle"]})`,
   },
   meta: {
     color: vars["--aui-color-text-muted"],

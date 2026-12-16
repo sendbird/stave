@@ -6,24 +6,36 @@ import { controlIconSizes } from "@/components/aui/recipes/control-metrics";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
 import { AssistantMessageBody } from "@/components/session/message/assistant-trace";
-import { APP_LOCALE_INTL_TAGS, I18N_NAMESPACES, applyRuntimeLocale, useTranslation } from "@/i18n";
+import { APP_LOCALE_INTL_TAGS, APP_LOCALE_NATIVE_NAMES, I18N_NAMESPACES, applyRuntimeLocale, normalizeAppLocale, useTranslation } from "@/i18n";
 import { applyThemeClass, applyUiDensity } from "@/lib/themes/apply";
 import { traceScenarios } from "./fixtures";
 
 export function TraceFoldingPreview() {
   const { t } = useTranslation(I18N_NAMESPACES);
   const [params] = useState(() => new URLSearchParams(window.location.search));
+  const [locale, setLocale] = useState(() => normalizeAppLocale(params.get("locale")));
   const [dark, setDark] = useState(() => params.get("theme") === "dark");
+  const nextLocale = locale === "ko" ? "en" : "ko";
 
   useEffect(() => {
-    const locale = applyRuntimeLocale(params.get("locale"));
+    applyRuntimeLocale(locale);
     document.documentElement.lang = APP_LOCALE_INTL_TAGS[locale];
+  }, [locale]);
+
+  useEffect(() => {
     applyUiDensity({ density: params.get("density") === "compact" ? "compact" : "regular" });
   }, [params]);
 
   useEffect(() => {
     applyThemeClass({ enabled: dark });
   }, [dark]);
+
+  function switchLocale() {
+    const url = new URL(window.location.href);
+    url.searchParams.set("locale", nextLocale);
+    window.history.replaceState(window.history.state, "", url);
+    setLocale(nextLocale);
+  }
 
   return (
     <main className={sx(styles.page)}>
@@ -32,10 +44,15 @@ export function TraceFoldingPreview() {
           <h1 className={sx(styles.title)}>{t("session:traceFoldingPreview.title")}</h1>
           <p className={sx(styles.description)}>{t("session:traceFoldingPreview.description")}</p>
         </div>
-        <Button variant="quiet" aria-pressed={dark} onClick={() => setDark((value) => !value)}>
-          <Moon aria-hidden size={controlIconSizes.md} />
-          {t("session:traceFoldingPreview.darkMode")}
-        </Button>
+        <div className={sx(styles.controls)}>
+          <Button variant="quiet" lang={nextLocale} onClick={switchLocale}>
+            {APP_LOCALE_NATIVE_NAMES[nextLocale]}
+          </Button>
+          <Button variant="quiet" aria-pressed={dark} onClick={() => setDark((value) => !value)}>
+            <Moon aria-hidden size={controlIconSizes.md} />
+            {t("session:traceFoldingPreview.darkMode")}
+          </Button>
+        </div>
       </header>
 
       {traceScenarios.map(({ id, title, message }) => (
@@ -85,6 +102,11 @@ const styles = stylex.create({
     gap: vars["--aui-space-8"],
     minWidth: 0,
     maxInlineSize: "64ch",
+  },
+  controls: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: vars["--aui-space-8"],
   },
   title: {
     fontSize: vars["--aui-font-size-title"],

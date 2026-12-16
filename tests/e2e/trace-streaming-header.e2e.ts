@@ -24,11 +24,18 @@ for (const locale of ["en", "ko"] as const) {
         ),
       ).toHaveCount(0);
 
+      const action = label.getByText(locale === "ko" ? "수정 중" : "Editing", { exact: true });
+      const target = label.getByText("globals.css", { exact: true });
       await page.emulateMedia({ reducedMotion: "no-preference" });
-      await expect.poll(() => label.evaluate((el) => getComputedStyle(el).animationName)).not.toBe("none");
+      await expect(label).toHaveCSS("animation-name", "none");
+      await expect(action).not.toHaveCSS("animation-name", "none");
+      await expect(target).toHaveCSS("animation-name", "none");
+      await expect(target).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
       await page.emulateMedia({ reducedMotion: "reduce" });
-      await expect.poll(() => label.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
-      await expect(label).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
+      await expect(action).toHaveCSS("animation-name", "none");
+      await expect(action).not.toHaveCSS("-webkit-text-fill-color", "rgba(0, 0, 0, 0)");
+      expect(await target.evaluate((el) => getComputedStyle(el).color))
+        .not.toBe(await action.evaluate((el) => getComputedStyle(el).color));
       await page.emulateMedia({ reducedMotion: "no-preference" });
       for (const width of [720, 240]) {
         await label.evaluate((element, value) => {

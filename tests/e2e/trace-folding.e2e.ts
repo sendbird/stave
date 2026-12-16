@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type { ChatMessage, ToolUsePart } from "@/types/chat";
+import { contrastRatio, MUTED_TEXT_FLOOR, parseCssColor, srgbToOklab } from "@/lib/themes/contrast";
+import type { ChatMessage, MessagePart, ToolUsePart } from "@/types/chat";
 
 declare global {
   interface Window {
@@ -25,6 +26,7 @@ const tool = (id: string, state: ToolUsePart["state"] = "output-available"): Too
 const secondInterim = "The retry path writes twice.";
 
 async function openTranscript(page: Page, options: {
+  activeTool?: ToolUsePart;
   /** Settings applied before the message arrives. */
   settings?: { showInterimMessages?: boolean; chatStreamingEnabled?: boolean };
   /** A second interim message between the reads and the late step. */
@@ -57,6 +59,7 @@ async function openTranscript(page: Page, options: {
       ...(options.secondInterim ? [{ type: "text" as const, text: secondInterim }] : []),
       tool("late", "input-available"),
       tool("failed", "output-error"),
+      ...(options.activeTool ? [options.activeTool] : []),
       { type: "text", text: options.writeLoss ? answer : `${answer}\n\n${"Result detail. ".repeat(600)}` },
       ...(options.writeLoss ? [{ type: "system_event" as const, content: "Claude transcript writes lost." }] : []),
     ],
@@ -350,6 +353,83 @@ test("with streaming UI off a running turn is not finished, and history the read
   await expect(message.getByText(interim, { exact: true })).toHaveCount(1);
 });
 
+async function renderedTextContrast(text: Locator) {
+  const { foreground, background } = await text.evaluate((element) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1;
+    canvas.height = 1;
+    const context = canvas.getContext("2d", { willReadFrequently: true })!;
+    const layers: string[] = [];
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      layers.unshift(getComputedStyle(node).backgroundColor);
+    }
+    const paint = (colors: string[]) => {
+      context.clearRect(0, 0, 1, 1);
+      for (const color of colors) {
+        context.fillStyle = color;
+        context.fillRect(0, 0, 1, 1);
+      }
+      const pixel = context.getImageData(0, 0, 1, 1).data;
+      return { r: pixel[0]! / 255, g: pixel[1]! / 255, b: pixel[2]! / 255, alpha: pixel[3]! / 255 };
+    };
+    return { foreground: paint([getComputedStyle(element).color]), background: paint(layers) };
+  });
+  expect(background.alpha).toBe(1);
+  return contrastRatio(srgbToOklab(foreground), srgbToOklab(background));
+}
+
+async function expectForegroundShimmer(page: Page, header: Locator, action: Locator) {
+  const { foreground, backdrop } = await header.evaluate((element) => {
+    const theme = getComputedStyle(element);
+    return {
+      foreground: theme.getPropertyValue("--foreground").trim(),
+      backdrop: theme.getPropertyValue("--background").trim(),
+    };
+  });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(action).not.toHaveCSS("animation-name", "none");
+  const gradient = await action.evaluate((element) => getComputedStyle(element).backgroundImage);
+  expect(gradient).toContain(`${foreground} 38%`);
+  expect(gradient).toContain(`${foreground} 62%`);
+  const highlight = gradient.match(/38%, (.+) 50%,/)?.[1];
+  expect(highlight).toBeDefined();
+  const background = parseCssColor(backdrop)!;
+  expect(contrastRatio(parseCssColor(highlight!)!, background))
+    .toBeGreaterThan(contrastRatio(parseCssColor(foreground)!, background));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(action).toHaveCSS("background-image", "none");
+  await expect(action).toHaveCSS("color", foreground);
+  await expect(action).toHaveCSS("-webkit-text-fill-color", foreground);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+}
+
+test("the preview switches between English and Korean with both live labels visible", async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 800 });
+  await page.goto("/?stavePreview=trace-folding&locale=en&theme=dark");
+  const running = page.locator('[aria-labelledby="running"] [data-trace-anchor="header"]');
+  const thinking = page.locator('[aria-labelledby="thinking"] [data-trace-anchor="header"]');
+
+  for (const { lang, commandLabel, reasoningLabel, nextLanguage } of [
+    { lang: "en-US", commandLabel: "Running", reasoningLabel: "Thinking", nextLanguage: "한국어" },
+    { lang: "ko-KR", commandLabel: "실행 중", reasoningLabel: "추론 중", nextLanguage: "English" },
+  ]) {
+    await expect(page.locator("html")).toHaveAttribute("lang", lang);
+    for (const [header, text] of [[running, commandLabel], [thinking, reasoningLabel]] as const) {
+      const action = header.getByText(text, { exact: true });
+      await expectForegroundShimmer(page, header, action);
+      const start = await action.evaluate((element) => getComputedStyle(element).backgroundPosition);
+      await expect.poll(() => action.evaluate((element) => getComputedStyle(element).backgroundPosition))
+        .not.toBe(start);
+    }
+    await expect(running.getByText("bun run test:ui-layout", { exact: true })).toHaveCSS("animation-name", "none");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(400);
+    await page.getByRole("button", { name: nextLanguage, exact: true }).click();
+  }
+
+  await expect(page).toHaveURL(/locale=en/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "en-US");
+});
+
 for (const { locale, theme, density, width } of [
   { locale: "en", theme: "light", density: "regular", width: 1200 },
   { locale: "en", theme: "dark", density: "compact", width: 400 },
@@ -363,9 +443,20 @@ for (const { locale, theme, density, width } of [
     const running = page.locator("#running").locator("..");
     const header = running.locator('button[data-trace-anchor="header"]');
     await expect(header).toHaveAttribute("aria-expanded", "false");
+    const command = "bun run test:ui-layout";
+    const action = locale === "ko" ? "실행 중" : "Running";
+    await expect(header).toHaveAccessibleName(locale === "ko" ? `${command} ${action}` : `${action} ${command}`);
+    await expectForegroundShimmer(page, header, header.getByText(action, { exact: true }));
+    const detail = header.getByText(command, { exact: true });
+    await expect(detail).toHaveCSS("animation-name", "none");
+    expect(await renderedTextContrast(detail)).toBeGreaterThanOrEqual(MUTED_TEXT_FLOOR);
+    await header.hover();
+    expect(await renderedTextContrast(detail)).toBeGreaterThanOrEqual(MUTED_TEXT_FLOOR);
+    await page.mouse.move(0, 0);
     const mark = header.locator('[data-stage="command"]');
     await expect(mark.locator(":scope > path")).toHaveCount(2);
-    const bounds = await mark.evaluate((element) => {
+    // The glyph scales back into place after the hover disclosure ends.
+    await expect.poll(() => mark.evaluate((element) => {
       const box = element.getBoundingClientRect();
       return {
         width: box.width,
@@ -376,8 +467,7 @@ for (const { locale, theme, density, width } of [
             tile.bottom <= box.bottom && tile.left >= box.left;
         }),
       };
-    });
-    expect(bounds).toEqual({ width: 16, height: 16, contained: true });
+    })).toEqual({ width: 16, height: 16, contained: true });
     const finished = page.locator("#finished-with-failure").locator("..").locator('button[data-trace-anchor="header"]');
     await expect(finished).toHaveAttribute("aria-expanded", "false");
     await expect(finished.locator(".lucide-brain")).toHaveCount(1);
@@ -413,6 +503,69 @@ for (const { locale, theme, density, width } of [
   });
 }
 
+test("thinking and the between-step fallback shimmer in the foreground color", async ({ page }) => {
+  const message = await openTranscript(page, { running: true });
+  const header = message.locator('[data-trace-anchor="header"]');
+  const thinking = header.locator("[data-trace-streaming-label]").getByText("Thinking", { exact: true });
+  for (const parts of [[{ type: "thinking", text: "Checking the result.", isStreaming: true }], []] satisfies MessagePart[][]) {
+    await page.evaluate(({ id, parts }) => {
+      const store = window.__contentSearchFixtureStore;
+      const { activeTaskId, messagesByTask } = store.getState();
+      store.setState({ messagesByTask: {
+        ...messagesByTask,
+        [activeTaskId]: messagesByTask[activeTaskId].map((message) => message.id === id
+          ? { ...message, content: "", parts }
+          : message),
+      } });
+    }, { id: messageId, parts });
+    await expectForegroundShimmer(page, header, thinking);
+  }
+});
+
+
+for (const { kind, toolName, input, label } of [
+  {
+    kind: "subagent",
+    toolName: "Task",
+    input: { description: "Check narrow layouts", subagent_type: "Explore" },
+    label: "Check narrow layouts",
+  },
+  {
+    kind: "todo",
+    toolName: "TodoWrite",
+    input: { todos: [{ content: "Check narrow layouts", status: "in_progress" }] },
+    label: "Plan",
+  },
+]) {
+  test(`a live ${kind} signals progress without animating its title`, async ({ page }) => {
+    const message = await openTranscript(page, {
+      running: true,
+      activeTool: { type: "tool_use", toolName, toolUseId: kind, input: JSON.stringify(input), state: "input-available" },
+    });
+    const header = message.locator('[data-trace-anchor="header"]');
+    const activityLabel = header.locator("[data-trace-streaming-label]");
+    const icon = header.locator(`[data-stage="${kind}"]`);
+    await expect(activityLabel).toHaveText(label);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await expect(icon).not.toHaveCSS("animation-name", "none");
+    expect(await activityLabel.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(icon).toHaveCSS("animation-name", "none");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.evaluate((id) => {
+      const store = window.__contentSearchFixtureStore;
+      const { activeTaskId, messagesByTask } = store.getState();
+      store.setState({ messagesByTask: {
+        ...messagesByTask,
+        [activeTaskId]: messagesByTask[activeTaskId].map((message) => message.id === id
+          ? { ...message, isStreaming: false, completedAt: "2026-11-22T10:01:30Z" }
+          : message),
+      } });
+    }, messageId);
+    await expect(icon).toHaveCount(0);
+    await expect(header.locator(".lucide-brain")).toBeVisible();
+  });
+}
 
 test("the live command cursor repeats and holds still under reduced motion", async ({ page }) => {
   await page.goto("/?stavePreview=trace-folding");

@@ -14,40 +14,55 @@ import { traceToolCategory, type TraceCategory } from "./trace-summary";
  * until a specific activity or a blocking request arrives.
  */
 
-const ACTIVITY_KEYS = {
+const ACTIVITY_KEYS: Partial<Record<TraceCategory, I18nKey>> = {
   read: "session:assistantTrace.activity.read",
   edit: "session:assistantTrace.activity.edit",
   command: "session:assistantTrace.activity.command",
   search: "session:assistantTrace.activity.search",
   web: "session:assistantTrace.activity.web",
-} as const satisfies Partial<Record<TraceCategory, I18nKey>>;
+};
 
 function isRunning(part: ToolUsePart): boolean {
   return !isTraceToolFailure(part) && (part.state === "input-streaming" || part.state === "input-available");
 }
 
-function toolActivity(part: ToolUsePart, t: AppTFunction): string {
-  const category = traceToolCategory(part.toolName);
-  const target = deriveTraceToolSummary({ toolName: part.toolName, input: part.input })?.text;
-  if (target && category in ACTIVITY_KEYS) {
-    return t(ACTIVITY_KEYS[category as keyof typeof ACTIVITY_KEYS], { target });
-  }
-  return t("session:assistantTrace.activity.tool", { tool: getToolTitle(part.toolName) });
+interface TraceLabelPart {
+  kind: "action" | "detail";
+  text: string;
 }
 
-function entryActivity(entry: AssistantTraceEntry, t: AppTFunction): string | null {
+function detailPart(text: string): TraceLabelPart {
+  return { kind: "detail", text: text.replace(/\s+/g, " ").trim() };
+}
+
+function toolActivity(part: ToolUsePart, t: AppTFunction): TraceLabelPart[] {
+  const category = traceToolCategory(part.toolName);
+  const target = deriveTraceToolSummary({ toolName: part.toolName, input: part.input })?.text;
+  const key = target ? ACTIVITY_KEYS[category] : undefined;
+  // Keep the locale's word order and leave provider text out of the template.
+  const [before = "", after = ""] = t(key ?? "session:assistantTrace.activity.tool", {
+    skipInterpolation: true,
+  }).split("{{target}}");
+  return [
+    { kind: "action", text: before },
+    detailPart((key && target) || getToolTitle(part.toolName)),
+    { kind: "action", text: after },
+  ];
+}
+
+function entryActivity(entry: AssistantTraceEntry, t: AppTFunction): TraceLabelPart[] | null {
   switch (entry.kind) {
     case "reasoning":
-      return entry.isStreaming ? t("ui:thinking.thinking") : null;
+      return entry.isStreaming ? [{ kind: "action", text: t("ui:thinking.thinking") }] : null;
     case "tool":
       return isRunning(entry.part) ? toolActivity(entry.part, t) : null;
     case "subagent": {
       if (!isRunning(entry.part)) return null;
       const parsed = parseSubagentToolInput({ input: entry.part.input });
-      return parsed.description ?? parsed.subagentType ?? t("session:assistantTrace.baseTitle");
+      return [detailPart(parsed.description ?? parsed.subagentType ?? t("session:assistantTrace.baseTitle"))];
     }
     case "todo":
-      return isRunning(entry.part) ? entry.title : null;
+      return isRunning(entry.part) ? [detailPart(entry.title)] : null;
     default:
       return null;
   }
@@ -55,6 +70,7 @@ function entryActivity(entry: AssistantTraceEntry, t: AppTFunction): string | nu
 
 export interface TraceSignal {
   label: string;
+  parts: readonly TraceLabelPart[];
   kind: TraceCategory | "subagent" | "todo" | "reasoning";
 }
 
@@ -64,10 +80,14 @@ export function resolveTraceSignal(
   t: AppTFunction,
 ): TraceSignal | null {
   for (let index = entries.length - 1; index >= 0; index -= 1) {
-    const activity = entryActivity(entries[index]!, t)?.replace(/\s+/g, " ").trim();
-    if (activity) {
-      const entry = entries[index]!;
-      return { label: activity, kind: entry.kind === "tool" ? traceToolCategory(entry.part.toolName) : entry.kind === "subagent" || entry.kind === "todo" ? entry.kind : "reasoning" };
+    const entry = entries[index]!;
+    const parts = entryActivity(entry, t)?.filter((part) => part.text);
+    if (parts?.length) {
+      return {
+        label: parts.map((part) => part.text).join(""),
+        parts,
+        kind: entry.kind === "tool" ? traceToolCategory(entry.part.toolName) : entry.kind === "subagent" || entry.kind === "todo" ? entry.kind : "reasoning",
+      };
     }
   }
   return null;
