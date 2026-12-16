@@ -231,6 +231,12 @@ export const repositorySidebarStyles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
+  workspacePinIcon: {
+    color: rowSecondaryInk,
+    flexShrink: 0,
+    height: vars["--aui-control-icon-size-sm"],
+    width: vars["--aui-control-icon-size-sm"],
+  },
   /** Keep the title, separator and branch centered on one line. */
   rowIdentity: {
     display: "flex",

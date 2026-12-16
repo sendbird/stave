@@ -187,6 +187,14 @@ PR | Open it with Create PR in the top bar.
 
 ## 1. Create a workspace
 
+In **Repositories**, open a workspace’s **⋮** or right-click menu and choose
+**Pin workspace**. The workspace moves to the top of its repository, and
+repositories with a pinned workspace move above the others. On the collapsed
+icon rail, pinned workspaces appear first across repositories. Pins stay
+after a restart. Choose **Unpin workspace** to return the item to its regular
+order. Reordering pinned rows keeps their regular positions. Archiving a
+workspace clears its pin. Radar still sorts by attention.
+
 Hover a repository row in the sidebar for **New workspace**, **Kick off workspace** and the **⋯** menu. Open **Repository settings** from **⋯** or from the row's right-click menu.
 In the **New workspace** dialog, enter the **Workspace Branch Prefix** and the optional **Workspace Label**, then pick how to create it.
 Screens: [New workspace](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/new-workspace.png)
@@ -1860,11 +1868,11 @@ project to see its full set of alerts.
 A filled task pin keeps the task marked after you read it. Pinning does
 not change its execution or review status.
 
-Pin tasks in Task History or the sidebar. Task History lists pinned tasks
+Pin individual tasks in **Task History**. Task History lists pinned tasks
 first and otherwise uses recent activity. Drag a task or press Alt + Up/Down
 to place it; a placed task keeps its position, while new tasks still appear
-first. Reset order returns to activity order. The sidebar keeps running and
-waiting tasks first and shows at most three open tasks per workspace, with the
+first. Reset order returns to activity order. The sidebar prioritizes running, waiting and
+unread tasks and shows at most three open tasks per workspace, with the
 rest behind +N more. When a folded task still holds queued messages, that line
 also says how many and whether they are paused, for example "2 queued ·
 paused", and the task's row shows its count once expanded. Task pins and tab

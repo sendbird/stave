@@ -83,7 +83,7 @@ test("task tab and sidebar read controls share the unread state without nesting 
   await page.setViewportSize({ width: 1440, height: 900 });
   await seedApp(page);
   const sidebarTasks = page.getByTestId("workspace-progress-tasks");
-  // Idle workspace with nothing unread or pinned: one line, no task rows.
+  // Idle workspace with nothing unread: one line, no task rows.
   await expect(page.getByRole("navigation").first()).toBeVisible();
   await expect(sidebarTasks).toHaveCount(0);
   const tab = page.locator('[data-pane-tab-chip="task:read-2"]');
@@ -101,12 +101,8 @@ test("task tab and sidebar read controls share the unread state without nesting 
   await sidebarTasks.screenshot({ path: test.info().outputPath("sidebar-expanded.png") });
   const row = sidebarTasks.locator('[data-workspace-progress-task="read-2"]');
   await expect(row.locator("button")).toHaveCount(0);
-  await sidebarTasks.getByRole("button", { name: "Pin Read task 2", exact: true }).click();
-  const pin = sidebarTasks.getByRole("button", { name: "Unpin Read task 2", exact: true });
-  await expect(pin).toHaveAttribute("aria-pressed", "true");
-  await expect(tab.locator('[data-task-unread="read-2"]')).toBeVisible();
+  await expect(sidebarTasks.getByRole("button", { name: "Pin Read task 2", exact: true })).toHaveCount(0);
   await sidebarTasks.getByRole("button", { name: "Read actions for Read task 2", exact: true }).click();
   await page.getByRole("menuitem", { name: "Mark as read", exact: true }).click();
   await expect(tab.locator('[data-task-unread="read-2"]')).toHaveCount(0);
-  await expect(pin).toHaveAttribute("aria-pressed", "true");
 });

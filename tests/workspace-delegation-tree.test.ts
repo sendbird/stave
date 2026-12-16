@@ -45,6 +45,22 @@ describe("delegated workspace nesting", () => {
     expect(flattenDelegatedWorkspaceTree({ items: listed, tree, collapsedById: { other: true } }).at(-1)!.collapsed).toBe(false);
   });
 
+  test("a pinned child is visible even under a collapsed parent and can return to its branch", () => {
+    const listed = items("child", "parent", "grandchild");
+    const tree = buildDelegatedWorkspaceTree({ workspaceIds: listed.map((item) => item.id), links: [link("child", "parent"), link("grandchild", "child")] });
+    const entries = flattenDelegatedWorkspaceTree({
+      items: listed,
+      tree,
+      collapsedById: { parent: true },
+      isPromoted: (item) => item.id === "child",
+    });
+    expect(shape(entries)).toEqual(["child (1)", "  grandchild", "parent"]);
+    expect(entries[0]?.link?.phase).toBe("running");
+    expect(listDelegatedDescendants(tree, "parent")).toEqual(["child", "grandchild"]);
+    expect(shape(flattenDelegatedWorkspaceTree({ items: listed, tree, collapsedById: {} })))
+      .toEqual(["parent (2)", "  child (1)", "    grandchild"]);
+  });
+
   test("an orphan (parent archived, deleted or in another repository) stays top-level", () => {
     // The ledger query already drops archived parents; a parent missing from this list is treated the same.
     const listed = items("default", "child");
@@ -85,8 +101,8 @@ describe("delegated workspace nesting", () => {
     const workspaces = items("default", "parent", "child", "other");
     const tree = buildDelegatedWorkspaceTree({ workspaceIds: workspaces.map((item) => item.id), links: [link("child", "parent")] });
     const entries = flattenDelegatedWorkspaceTree({ items: workspaces.map((item) => ({ ...item, name: item.id, isDefault: item.id === "default" })), tree, collapsedById: {} });
-    expect(topLevelReorderSteps({ entries, workspaces, workspaceId: "other", direction: "up" })).toEqual({ steps: 2, position: 2, total: 3 });
-    expect(topLevelReorderSteps({ entries, workspaces, workspaceId: "parent", direction: "down" })).toEqual({ steps: 2, position: 3, total: 3 });
+    expect(topLevelReorderSteps({ entries, workspaces, workspaceId: "other", direction: "up" })).toEqual({ targetId: "parent", steps: 2, position: 2, total: 3 });
+    expect(topLevelReorderSteps({ entries, workspaces, workspaceId: "parent", direction: "down" })).toEqual({ targetId: "other", steps: 2, position: 3, total: 3 });
     expect(topLevelReorderSteps({ entries, workspaces, workspaceId: "default", direction: "up" })).toBeNull();
   });
 

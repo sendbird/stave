@@ -64,13 +64,13 @@ test("right-clicking a workspace row offers the same actions as its row menu", a
   const openButton = workspaceRow.getByRole("button", { name: "Open workspace Default" });
   await openButton.click({ button: "right" });
   // The default workspace cannot be archived, so neither menu offers Archive.
-  await expect.poll(() => menuItems(page)).toEqual(["Task History", "Pause completion alerts for 1 hour", "Settings"]);
+  await expect.poll(() => menuItems(page)).toEqual(["Pin workspace", "Task History", "Pause completion alerts for 1 hour", "Settings"]);
   await captureMenu(page, "sidebar-workspace-context-menu");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
   await workspaceRow.hover();
   await sidebar.getByTestId("workspace-actions-scale-workspace-0").click();
-  await expect.poll(() => menuItems(page)).toEqual(["Task History", "Pause completion alerts for 1 hour", "Settings"]);
+  await expect.poll(() => menuItems(page)).toEqual(["Pin workspace", "Task History", "Pause completion alerts for 1 hour", "Settings"]);
   await page.keyboard.press("Escape");
   await openButton.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Settings" }).click();
@@ -193,4 +193,86 @@ test("the CLI panel header close button confirms and closes the active session",
   await closeButton.click();
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(cliTabs).toHaveCount(0);
+});
+
+
+for (const mode of [
+  { language: "en", themeMode: "light", uiDensity: "regular", width: 1440, expand: "Expand project list", pin: "Pin workspace", unpin: "Unpin workspace" },
+  { language: "ko", themeMode: "dark", uiDensity: "compact", width: 1080, expand: "프로젝트 목록 펼치기", pin: "워크스페이스 고정", unpin: "워크스페이스 고정 해제" },
+] as const) {
+  test(`workspace pin promotes its repository and survives a reload (${mode.language})`, async ({ page }) => {
+    await page.setViewportSize({ width: mode.width, height: 860 });
+    await seedBridgeScale(page, { workspaces: 4, tasksPerWorkspace: 1, sidebarSettings: mode });
+    const sidebar = page.getByTestId("project-workspace-sidebar");
+    const expand = page.getByRole("button", { name: mode.expand, exact: true });
+    if (mode.language === "ko") await expand.click();
+    const projectOrder = () => sidebar.locator('[data-testid^="toggle-project-"]').evaluateAll((rows) =>
+      rows.map((row) => row.getAttribute("data-testid")?.slice(-1)),
+    );
+    const workspaceOrder = () => sidebar.locator("[data-workspace-item]").evaluateAll((rows) =>
+      rows.map((row) => row.getAttribute("data-workspace-item")?.slice(-1)),
+    );
+    const workspace = sidebar.locator('[data-workspace-item="scale-workspace-3"]');
+    const pinMarker = workspace.locator("svg.lucide-pin");
+    await expect.poll(projectOrder).toEqual(["0", "1"]);
+    await expect.poll(workspaceOrder).toEqual(["0", "2", "3"]);
+    await workspace.locator("[data-workspace-row-focus]").click({ button: "right" });
+    await page.getByRole("menuitem", { name: mode.pin, exact: true }).click();
+    await expect.poll(projectOrder).toEqual(["1", "0"]);
+    await expect.poll(workspaceOrder).toEqual(["3", "2", "0"]);
+    await expect(workspace).not.toHaveAttribute("data-active", "");
+    await expect(pinMarker).toBeVisible();
+    await page.evaluate(async () => { await document.fonts.ready; });
+    const icon = (await pinMarker.boundingBox())!;
+    const rowBox = (await workspace.locator("[data-workspace-row-focus]").boundingBox())!;
+    expect(Math.abs((icon.y + icon.height / 2) - (rowBox.y + rowBox.height / 2))).toBeLessThanOrEqual(1);
+    // A lone pin has no reorder counterpart.
+    const row = workspace.locator("[data-workspace-row-focus]");
+    await expect(row).not.toHaveAttribute("aria-keyshortcuts", /Alt/);
+    await row.press("Alt+ArrowDown");
+    await expect.poll(workspaceOrder).toEqual(["3", "2", "0"]);
+    await sidebar.getByTestId("collapse-project-list").click();
+    await expect(sidebar.locator('[data-testid^="collapsed-workspace-"]').first()).toHaveAttribute(
+      "data-testid", "collapsed-workspace-scale-workspace-3",
+    );
+    await expand.click();
+    await page.reload();
+    if (mode.language === "ko") await expand.click();
+    await expect.poll(projectOrder).toEqual(["1", "0"]);
+    await expect.poll(workspaceOrder).toEqual(["3", "2", "0"]);
+    await workspace.hover();
+    await sidebar.getByTestId("workspace-actions-scale-workspace-3").click();
+    await page.getByRole("menuitem", { name: mode.unpin, exact: true }).click();
+    await expect.poll(projectOrder).toEqual(["0", "1"]);
+    await expect.poll(workspaceOrder).toEqual(["0", "2", "3"]);
+    await expect(pinMarker).toHaveCount(0);
+  });
+}
+
+test("reordering pinned workspaces preserves their positions in the regular list", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await seedBridgeScale(page, { workspaces: 6, tasksPerWorkspace: 1 });
+  const sidebar = page.getByTestId("project-workspace-sidebar");
+  const row = (id: string) => sidebar.locator(`[data-workspace-item="scale-workspace-${id}"] [data-workspace-row-focus]`);
+  const order = () => sidebar.locator('[data-workspace-item]').evaluateAll((items) =>
+    items.map((item) => item.getAttribute("data-workspace-item")?.slice(-1)).filter((id) => id === "3" || id === "4" || id === "5"),
+  );
+  await expect.poll(order).toEqual(["3", "4", "5"]);
+  for (const id of ["3", "5"]) {
+    await row(id).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Pin workspace", exact: true }).click();
+  }
+  await expect.poll(order).toEqual(["3", "5", "4"]);
+  await expect(row("5")).toHaveAttribute("aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown");
+  await row("5").press("Alt+ArrowUp");
+  await expect.poll(order).toEqual(["5", "3", "4"]);
+  await row("5").dragTo(row("4"));
+  await expect.poll(order).toEqual(["5", "3", "4"]);
+  const targetBox = (await row("3").boundingBox())!;
+  await row("5").dragTo(row("3"), { targetPosition: { x: 100, y: targetBox.height - 1 } });
+  await expect.poll(order).toEqual(["3", "5", "4"]);
+  await row("5").press("Alt+ArrowUp");
+  await row("5").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Unpin workspace", exact: true }).click();
+  await expect.poll(order).toEqual(["3", "4", "5"]);
 });

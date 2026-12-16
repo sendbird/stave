@@ -1,3 +1,4 @@
+import { forgetWorkspacePins } from "@/store/workspace-sidebar-pins";
 import { runWorkspaceCleanupAction } from "@/lib/workspace-cleanup-activity";
 import { i18n } from "@/i18n/runtime";
 import type { StoreApi } from "zustand";
@@ -328,6 +329,7 @@ export function createWorkspaceManagementActions(args: {
             [workspaceId],
           );
           return {
+            ...forgetWorkspacePins(nextState.settings, new Set([workspaceId])),
             workspaces: nextWorkspaces,
             workspaceBranchById: nextBranchById,
             workspacePathById: nextPathById,
@@ -445,6 +447,7 @@ export function createWorkspaceManagementActions(args: {
           [workspaceId],
         );
         return {
+          ...forgetWorkspacePins(nextState.settings, new Set([workspaceId])),
           workspaces: nextWorkspaces,
           workspaceBranchById: nextBranchById,
           workspacePathById: nextPathById,

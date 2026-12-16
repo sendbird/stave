@@ -94,6 +94,8 @@ export function flattenDelegatedWorkspaceTree<T extends { id: string }>(args: {
   items: readonly T[];
   tree: DelegatedWorkspaceTree;
   collapsedById: Readonly<Record<string, boolean | undefined>>;
+  /** Display these workspaces as roots without changing their delegation links. */
+  isPromoted?: (item: T) => boolean;
 }): NestedWorkspaceEntry<T>[] {
   if (args.tree.parentById.size === 0) {
     return args.items.map((item) => ({ item, depth: 0, indent: 0, parentId: null, descendantCount: 0, collapsed: false, link: null }));
@@ -103,7 +105,7 @@ export function flattenDelegatedWorkspaceTree<T extends { id: string }>(args: {
   const roots: T[] = [];
   for (const item of args.items) {
     const parent = args.tree.parentById.get(item.id);
-    if (parent !== undefined && present.has(parent)) {
+    if (parent !== undefined && present.has(parent) && !args.isPromoted?.(item)) {
       const siblings = childrenById.get(parent);
       if (siblings) siblings.push(item);
       else childrenById.set(parent, [item]);
@@ -125,7 +127,7 @@ export function flattenDelegatedWorkspaceTree<T extends { id: string }>(args: {
     const collapsed = descendantCount > 0 && Boolean(args.collapsedById[item.id]);
     entries.push({
       item, depth, indent: Math.min(depth, MAX_DELEGATED_WORKSPACE_INDENT), parentId, descendantCount, collapsed,
-      link: parentId === null ? null : args.tree.linkById.get(item.id) ?? null,
+      link: parentId !== null || args.isPromoted?.(item) ? args.tree.linkById.get(item.id) ?? null : null,
     });
     if (collapsed) return;
     for (const child of childrenById.get(item.id) ?? []) visit(child, depth + 1, item.id);

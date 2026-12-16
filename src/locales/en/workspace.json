@@ -1197,6 +1197,9 @@
     "saveMyVersion": "Save my version"
   },
   "workspaceSidebarRows": {
+    "pin": "Pin workspace",
+    "unpin": "Unpin workspace",
+    "pinned": "Pinned workspace",
     "pauseCompletions": "Pause completion alerts for 1 hour",
     "resumeCompletions": "Resume completion alerts (paused until {{time}})",
     "completionsPaused": "Completion alerts paused until {{time}}",

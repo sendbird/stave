@@ -1167,6 +1167,9 @@
     "saveMyVersion": "내 버전으로 저장"
   },
   "workspaceSidebarRows": {
+    "pin": "워크스페이스 고정",
+    "unpin": "워크스페이스 고정 해제",
+    "pinned": "고정된 워크스페이스",
     "pauseCompletions": "완료 알림 1시간 쉬기",
     "resumeCompletions": "완료 알림 다시 받기 ({{time}}까지 중지)",
     "completionsPaused": "{{time}}까지 완료 알림을 쉽니다",

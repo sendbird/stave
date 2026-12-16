@@ -19,6 +19,7 @@ import {
   Radar,
   Archive,
   PanelLeft,
+  Pin,
   Plus,
   Rocket,
   Rows2,
@@ -45,6 +46,7 @@ import {
   filterRepositorySidebarRepositories,
   buildVisibleWorkspaceShortcutTargets,
   getWorkspaceShortcutLabel,
+  orderSidebarRepositoriesByPins,
   WORKSPACE_SHORTCUT_COUNT,
   type RepositorySidebarAttentionAlert,
   type RepositorySidebarCollapsedRepositoryView,
@@ -92,6 +94,7 @@ import { useSidebarWorkQueueGroups } from "./useSidebarWorkQueueGroups";
 import { SidebarEmptyState } from "@/components/layout/SidebarEmptyState";
 import { SidebarPrimaryNav, SidebarPrimaryNavCollapsed } from "./SidebarPrimaryNav";
 import { useAppStore } from "@/store/app.store";
+import { moveWorkspacePinGroup } from "@/store/workspace-sidebar-pins";
 import type { SidebarNavView } from "@/store/app-settings";
 import type { WorkspaceSidebarItemDisplayMode } from "@/store/layout.utils";
 import { archiveCheckout, type WorkspaceArchiveConfirmation } from "@/store/workspace-archive-cleanup";
@@ -115,6 +118,27 @@ import {
   WorkspaceRowMenuScope,
   type SidebarRowMenuEntry,
 } from "./sidebar-row-menus";
+
+function toggleWorkspacePin(workspaceId: string) {
+  const { settings, updateSettings } = useAppStore.getState();
+  const ids = settings.sidebarPinnedWorkspaceIds;
+  updateSettings({
+    patch: {
+      sidebarPinnedWorkspaceIds: ids.includes(workspaceId)
+        ? ids.filter((id) => id !== workspaceId)
+        : [...ids, workspaceId],
+    },
+  });
+}
+
+function updatePinOrder(groups: (readonly string[])[], fromIndex: number, toIndex: number) {
+  const { settings, updateSettings } = useAppStore.getState();
+  const pins = moveWorkspacePinGroup(settings.sidebarPinnedWorkspaceIds, groups, fromIndex, toIndex);
+  if (pins !== settings.sidebarPinnedWorkspaceIds) {
+    updateSettings({ patch: { sidebarPinnedWorkspaceIds: pins } });
+  }
+}
+
 type RepositorySidebarView = RepositorySidebarCollapsedRepositoryView;
 type ArchiveTarget = { id: string; name: string; confirmedArchive: WorkspaceArchiveConfirmation };
 /**
@@ -135,7 +159,9 @@ export const COLLAPSED_REPOSITORY_SIDEBAR_WIDTH = IS_MAC
   ? Math.max(DEFAULT_COLLAPSED_REPOSITORY_SIDEBAR_WIDTH, MAC_WINDOW_CONTROLS.width)
   : DEFAULT_COLLAPSED_REPOSITORY_SIDEBAR_WIDTH;
 const REPOSITORY_SORTABLE_LIST_ID = "sidebar-projects";
+const PINNED_REPOSITORY_SORTABLE_LIST_ID = "sidebar-pinned-projects";
 const WORKSPACE_SORTABLE_LIST_PREFIX = "sidebar-workspaces:";
+const PINNED_WORKSPACE_SORTABLE_LIST_PREFIX = "sidebar-pinned-workspaces:";
 export function RepositoryWorkspaceSidebar(args: {
   width: number;
   collapsed: boolean;
@@ -184,6 +210,7 @@ export function RepositoryWorkspaceSidebar(args: {
     workspaceSidebarItemDisplayMode,
     sidebarShowBridgeView,
     sidebarNavView,
+    sidebarPinnedWorkspaceIds,
     defaultBranch,
     repositoryWorkspaceInitCommand,
     repositoryUseRootNodeModulesSymlink,
@@ -224,6 +251,7 @@ export function RepositoryWorkspaceSidebar(args: {
         state.layout.workspaceSidebarItemDisplayMode,
         state.settings.sidebarShowBridgeView,
         state.settings.sidebarNavView,
+        state.settings.sidebarPinnedWorkspaceIds,
         state.defaultBranch,
         (state.repositoryPath
           ? state.recentRepositories.find(
@@ -265,7 +293,7 @@ export function RepositoryWorkspaceSidebar(args: {
   const highestAttentionByWorkspaceId = useBridgeAttention((snapshot) => snapshot.highestAttentionByWorkspaceId);
   const attentionItemsByWorkspaceId = useBridgeAttention((snapshot) => snapshot.attentionItemsByWorkspaceId);
   const isWorkQueueView = sidebarNavView === "work-queue";
-  const repositories = useMemo(() => {
+  const registryOrder = useMemo<RepositorySidebarView[]>(() => {
     const rememberedCurrentRepository = currentRepositoryPath
       ? recentRepositories.find(
           (repository) => repository.repositoryPath === currentRepositoryPath,
@@ -331,6 +359,18 @@ export function RepositoryWorkspaceSidebar(args: {
     workspaceDefaultById,
     workspacePathById,
     workspaces, i18n.resolvedLanguage]);
+  const repositories = useMemo(
+    () => orderSidebarRepositoriesByPins(registryOrder, sidebarPinnedWorkspaceIds),
+    [registryOrder, sidebarPinnedWorkspaceIds],
+  );
+  const pinnedRepositoryGroups = useMemo(() => {
+    const groups = new Map<string, string[]>();
+    for (const repository of repositories) {
+      const pins = repository.workspaces.filter((workspace) => workspace.pinned).map((workspace) => workspace.id);
+      if (pins.length) groups.set(repository.repositoryPath, pins);
+    }
+    return groups;
+  }, [repositories]);
   const visibleRepositories = useMemo(
     () =>
       filterRepositorySidebarRepositories({
@@ -507,16 +547,33 @@ export function RepositoryWorkspaceSidebar(args: {
     }, 0);
   }, []);
 
+  function reorderRepository(sourcePath: string, targetPath: string) {
+    if (pinnedRepositoryGroups.has(sourcePath)) {
+      const projectPaths = [...pinnedRepositoryGroups.keys()];
+      return updatePinOrder([...pinnedRepositoryGroups.values()], projectPaths.indexOf(sourcePath), projectPaths.indexOf(targetPath));
+    }
+    const from = registryOrder.findIndex((repository) => repository.repositoryPath === sourcePath);
+    const to = registryOrder.findIndex((repository) => repository.repositoryPath === targetPath);
+    if (from < 0 || to < 0) return;
+    for (let step = 0; step < Math.abs(to - from); step += 1) {
+      moveRepositoryInList({ repositoryPath: sourcePath, direction: to > from ? "down" : "up" });
+    }
+  }
+
+  function reorderPinnedWorkspace(repositoryPath: string, sourceId: string, targetId: string) {
+    const pins = pinnedRepositoryGroups.get(repositoryPath);
+    if (!pins) return;
+    updatePinOrder(pins.map((id) => [id]), pins.indexOf(sourceId), pins.indexOf(targetId));
+  }
+
   useSortableListMonitor({
-    isListMatch: (listId) => listId === REPOSITORY_SORTABLE_LIST_ID,
+    isListMatch: (listId) => listId === REPOSITORY_SORTABLE_LIST_ID || listId === PINNED_REPOSITORY_SORTABLE_LIST_ID,
     onReorder: ({ sourceId, targetId, closestEdge }) => {
-      const fromIndex = repositories.findIndex(
-        (repository) => repository.repositoryPath === sourceId,
-      );
-      const targetIndex = repositories.findIndex(
-        (repository) => repository.repositoryPath === targetId,
-      );
-      if (fromIndex < 0 || targetIndex < 0) {
+      const fromIndex = repositories.findIndex((repository) => repository.repositoryPath === sourceId);
+      const targetIndex = repositories.findIndex((repository) => repository.repositoryPath === targetId);
+      const source = repositories[fromIndex];
+      const target = repositories[targetIndex];
+      if (!source || !target || pinnedRepositoryGroups.has(sourceId) !== pinnedRepositoryGroups.has(targetId)) {
         return;
       }
       const destinationIndex = getReorderDestinationIndex({
@@ -528,15 +585,12 @@ export function RepositoryWorkspaceSidebar(args: {
       if (destinationIndex === fromIndex) {
         return;
       }
-      const direction = destinationIndex > fromIndex ? "down" : "up";
-      const steps = Math.abs(destinationIndex - fromIndex);
-      for (let step = 0; step < steps; step += 1) {
-        moveRepositoryInList({ repositoryPath: sourceId, direction });
-      }
-      const repositoryName = repositories[fromIndex]?.repositoryName ?? i18n.t("workspace:repositoryWorkspaceSidebar.repositoryFallbackName");
+      const destination = repositories[destinationIndex];
+      if (!destination) return;
+      reorderRepository(sourceId, destination.repositoryPath);
       setReorderAnnouncement(
         i18n.t("workspace:repositoryWorkspaceSidebar.movedToPosition", {
-          name: repositoryName,
+          name: source.repositoryName || i18n.t("workspace:repositoryWorkspaceSidebar.repositoryFallbackName"),
           position: destinationIndex + 1,
           total: repositories.length,
         }),
@@ -546,20 +600,20 @@ export function RepositoryWorkspaceSidebar(args: {
   });
 
   useSortableListMonitor({
-    isListMatch: (listId) => listId.startsWith(WORKSPACE_SORTABLE_LIST_PREFIX),
+    isListMatch: (listId) => listId.startsWith(WORKSPACE_SORTABLE_LIST_PREFIX) || listId.startsWith(PINNED_WORKSPACE_SORTABLE_LIST_PREFIX),
     onReorder: ({ listId, sourceId, targetId, closestEdge }) => {
-      const repositoryPath = listId.slice(WORKSPACE_SORTABLE_LIST_PREFIX.length);
-      const repository = repositories.find((item) => item.repositoryPath === repositoryPath);
+      const prefix = listId.startsWith(PINNED_WORKSPACE_SORTABLE_LIST_PREFIX) ? PINNED_WORKSPACE_SORTABLE_LIST_PREFIX : WORKSPACE_SORTABLE_LIST_PREFIX;
+      const repositoryPath = listId.slice(prefix.length);
+      const repository = registryOrder.find((item) => item.repositoryPath === repositoryPath);
       if (!repository) {
         return;
       }
-      const fromIndex = repository.workspaces.findIndex(
-        (workspace) => workspace.id === sourceId,
-      );
-      const targetIndex = repository.workspaces.findIndex(
-        (workspace) => workspace.id === targetId,
-      );
-      if (fromIndex < 0 || targetIndex < 0) {
+      const topLevel = (nesting.entriesByRepositoryPath.get(repositoryPath) ?? []).filter((entry) => entry.depth === 0);
+      const fromIndex = topLevel.findIndex((entry) => entry.item.id === sourceId);
+      const targetIndex = topLevel.findIndex((entry) => entry.item.id === targetId);
+      const source = topLevel[fromIndex]?.item;
+      const target = topLevel[targetIndex]?.item;
+      if (!source || !target || source.pinned !== target.pinned) {
         return;
       }
       const destinationIndex = getReorderDestinationIndex({
@@ -571,25 +625,26 @@ export function RepositoryWorkspaceSidebar(args: {
       if (destinationIndex === fromIndex) {
         return;
       }
-      const direction = destinationIndex > fromIndex ? "down" : "up";
-      const steps = Math.abs(destinationIndex - fromIndex);
-      for (let step = 0; step < steps; step += 1) {
-        moveWorkspaceInRepositoryList({
-          repositoryPath,
-          workspaceId: sourceId,
-          direction,
-        });
+      const destination = topLevel[destinationIndex]?.item;
+      if (!destination) return;
+      if (source.pinned) {
+        reorderPinnedWorkspace(repositoryPath, sourceId, destination.id);
+      } else {
+        const direction = destinationIndex > fromIndex ? "down" : "up";
+        const sourceRegistryIndex = repository.workspaces.findIndex((workspace) => workspace.id === sourceId);
+        const destinationRegistryIndex = repository.workspaces.findIndex((workspace) => workspace.id === destination.id);
+        const steps = Math.abs(destinationRegistryIndex - sourceRegistryIndex);
+        for (let step = 0; step < steps; step += 1) {
+          moveWorkspaceInRepositoryList({ repositoryPath, workspaceId: sourceId, direction });
+        }
       }
-      const workspaceName = repository.workspaces[fromIndex]?.name ?? i18n.t("workspace:repositoryWorkspaceSidebar.workspaceFallbackName");
-      // Positions count top-level rows; nested rows follow their parent.
-      const topLevelIds = new Set((nesting.entriesByRepositoryPath.get(repositoryPath) ?? []).filter((entry) => entry.depth === 0).map((entry) => entry.item.id));
-      const moved = repository.workspaces.filter((workspace) => workspace.id !== sourceId);
-      moved.splice(destinationIndex, 0, repository.workspaces[fromIndex]!);
       setReorderAnnouncement(
         i18n.t("workspace:repositoryWorkspaceSidebar.movedToPosition", {
-          name: workspaceName,
-          position: moved.slice(0, destinationIndex + 1).filter((workspace) => topLevelIds.size === 0 || topLevelIds.has(workspace.id)).length,
-          total: topLevelIds.size || repository.workspaces.length,
+          name: source.isDefault
+            ? i18n.t("workspace:repositoryWorkspaceSidebar.default")
+            : source.name || i18n.t("workspace:repositoryWorkspaceSidebar.workspaceFallbackName"),
+          position: destinationIndex + 1,
+          total: topLevel.length,
         }),
       );
       suppressNextRowClick();
@@ -883,6 +938,7 @@ export function RepositoryWorkspaceSidebar(args: {
                             })
                           }
                           data-testid={`collapsed-workspace-${entry.workspaceId}`}
+                          aria-description={entry.pinned ? tI18n("workspace:workspaceSidebarRows.pinned") : undefined}
                           {...workspaceRowLabelProps(rowId, i18n.t("workspace:repositoryWorkspaceSidebar.accessibility.openWorkspace", { value1: entry.workspaceName }))}
                         >
                           <WorkspaceLeadingStatusIcon
@@ -1063,8 +1119,10 @@ export function RepositoryWorkspaceSidebar(args: {
                         collapsedByRepositoryPath[repository.repositoryPath] ?? false;
                       const repositoryBusy =
                         busyRepositoryPath === repository.repositoryPath;
-                      const repositoryReorderingDisabled =
-                        repositoryBusy || repositories.length < 2;
+                      const rawRepository = registryOrder.find((item) => item.repositoryPath === repository.repositoryPath) ?? repository;
+                      const repositoryPinned = pinnedRepositoryGroups.has(repository.repositoryPath);
+                      const reorderGroupSize = repositoryPinned ? pinnedRepositoryGroups.size : repositories.length - pinnedRepositoryGroups.size;
+                      const repositoryReorderingDisabled = repositoryBusy || reorderGroupSize < 2;
                       // Kickoff and New workspace stay as hover buttons; the `⋯` menu holds the
                       // rest, and a right-click on the row offers all of them.
                       const projectMoreEntries: SidebarRowMenuEntry[] = [
@@ -1116,11 +1174,12 @@ export function RepositoryWorkspaceSidebar(args: {
                       // Delegated children nest under their parent (`workspace-sidebar-nesting.tsx`).
                       const nestedEntries = nesting.entriesByRepositoryPath.get(repository.repositoryPath) ?? [];
                       const topLevelCount = nestedEntries.reduce((count, entry) => count + (entry.depth === 0 ? 1 : 0), 0);
+                      const pinnedTopLevelCount = nestedEntries.reduce((count, entry) => count + (entry.depth === 0 && entry.item.pinned ? 1 : 0), 0);
 
                       return (
                         <SortableSidebarItem
                           key={repository.repositoryPath}
-                          listId={REPOSITORY_SORTABLE_LIST_ID}
+                          listId={repositoryPinned ? PINNED_REPOSITORY_SORTABLE_LIST_ID : REPOSITORY_SORTABLE_LIST_ID}
                           id={repository.repositoryPath}
                           disabled={repositoryReorderingDisabled}
                           previewTitle={repository.repositoryName}
@@ -1200,14 +1259,12 @@ export function RepositoryWorkspaceSidebar(args: {
                                           if (
                                             currentIndex < 0 ||
                                             nextIndex < 0 ||
-                                            nextIndex >= repositories.length
+                                            nextIndex >= repositories.length ||
+                                            pinnedRepositoryGroups.has(repositories[nextIndex]!.repositoryPath) !== repositoryPinned
                                           ) {
                                             return;
                                           }
-                                          moveRepositoryInList({
-                                            repositoryPath: repository.repositoryPath,
-                                            direction,
-                                          });
+                                          reorderRepository(repository.repositoryPath, repositories[nextIndex]!.repositoryPath);
                                           setReorderAnnouncement(
                                             i18n.t("workspace:repositoryWorkspaceSidebar.movedToPosition", {
                                               name: repository.repositoryName,
@@ -1431,7 +1488,7 @@ export function RepositoryWorkspaceSidebar(args: {
                                         repositoryBusy ||
                                         workspaceBusy ||
                                         entry.depth > 0 ||
-                                        topLevelCount < 2;
+                                        (workspace.pinned ? pinnedTopLevelCount : topLevelCount - pinnedTopLevelCount) < 2;
                                       const canArchiveWorkspace =
                                         repository.isCurrent &&
                                         !workspace.isDefault;
@@ -1447,7 +1504,7 @@ export function RepositoryWorkspaceSidebar(args: {
                                       return (
                                         <SortableSidebarItem
                                           key={workspace.id}
-                                          listId={`${WORKSPACE_SORTABLE_LIST_PREFIX}${repository.repositoryPath}`}
+                                          listId={`${workspace.pinned ? PINNED_WORKSPACE_SORTABLE_LIST_PREFIX : WORKSPACE_SORTABLE_LIST_PREFIX}${repository.repositoryPath}`}
                                           id={workspace.id}
                                           disabled={workspaceReorderingDisabled}
                                           previewTitle={
@@ -1473,6 +1530,7 @@ export function RepositoryWorkspaceSidebar(args: {
                                             <div
                                               data-workspace-item={workspace.id}
                                               data-active={isActive ? "" : undefined}
+                                              data-workspace-pinned={workspace.pinned ? "" : undefined}
                                               data-workspace-depth={entry.depth}
                                               data-workspace-parent={entry.parentId ?? undefined}
                                               className={sx(
@@ -1486,6 +1544,8 @@ export function RepositoryWorkspaceSidebar(args: {
                                                 <WorkspaceRowMenuScope
                                                   workspaceId={workspace.id}
                                                   workspaceName={workspace.name}
+                                                  pinned={Boolean(workspace.pinned)}
+                                                  onTogglePin={() => toggleWorkspacePin(workspace.id)}
                                                   isDefault={workspace.isDefault}
                                                   branch={workspaceBranchById[workspace.id]}
                                                   repositoryPath={repository.repositoryPath}
@@ -1561,11 +1621,12 @@ export function RepositoryWorkspaceSidebar(args: {
                                                           : undefined
                                                       }
                                                       aria-description={
-                                                        !workspaceReorderingDisabled
-                                                          ? tI18n("workspace:repositoryWorkspaceSidebar.useAltPlusArrowUpOrArrow")
-                                                          : entry.parentId
-                                                            ? tI18n("workspace:repositoryWorkspaceSidebar.nesting.childOf", { parent: repository.workspaces.find((candidate) => candidate.id === entry.parentId)?.name ?? "" })
-                                                            : undefined
+                                                        [
+                                                          workspace.pinned && tI18n("workspace:workspaceSidebarRows.pinned"),
+                                                          !workspaceReorderingDisabled
+                                                            ? tI18n("workspace:repositoryWorkspaceSidebar.useAltPlusArrowUpOrArrow")
+                                                            : entry.parentId && tI18n("workspace:repositoryWorkspaceSidebar.nesting.childOf", { parent: repository.workspaces.find((candidate) => candidate.id === entry.parentId)?.name ?? "" }),
+                                                        ].filter(Boolean).join(" ") || undefined
                                                       }
                                                       className={sx(
                                                         repositorySidebarStyles.workspaceOpen,
@@ -1607,10 +1668,14 @@ export function RepositoryWorkspaceSidebar(args: {
                                                           event.stopPropagation();
                                                           const direction = event.key === "ArrowUp" ? "up" : "down";
                                                           // Past the neighbouring top-level row, skipping rows nested elsewhere.
-                                                          const move = topLevelReorderSteps({ entries: nestedEntries, workspaces: repository.workspaces, workspaceId: workspace.id, direction });
+                                                          const move = topLevelReorderSteps({ entries: nestedEntries, workspaces: rawRepository.workspaces, workspaceId: workspace.id, direction });
                                                           if (!move) return;
-                                                          for (let step = 0; step < move.steps; step += 1) {
-                                                            moveWorkspaceInRepositoryList({ repositoryPath: repository.repositoryPath, workspaceId: workspace.id, direction });
+                                                          if (workspace.pinned) {
+                                                            reorderPinnedWorkspace(repository.repositoryPath, workspace.id, move.targetId);
+                                                          } else {
+                                                            for (let step = 0; step < move.steps; step += 1) {
+                                                              moveWorkspaceInRepositoryList({ repositoryPath: repository.repositoryPath, workspaceId: workspace.id, direction });
+                                                            }
                                                           }
                                                           setReorderAnnouncement(
                                                             i18n.t("workspace:repositoryWorkspaceSidebar.movedToPosition", {
@@ -1704,6 +1769,9 @@ export function RepositoryWorkspaceSidebar(args: {
                                                           </span>
                                                         );
                                                       })()}
+                                                      {workspace.pinned ? (
+                                                        <Pin className={sx(repositorySidebarStyles.workspacePinIcon)} aria-hidden="true" />
+                                                      ) : null}
                                                     </div>
                                                   </WorkspaceHoverPreviewTooltip>
                                                   {entry.descendantCount > 0 ? (

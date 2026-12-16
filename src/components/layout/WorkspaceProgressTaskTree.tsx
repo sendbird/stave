@@ -1,8 +1,5 @@
 import { TaskUnreadDot, TaskReadMenu, withUnreadName } from "@/components/session/TaskReadIndicator";
 import { useTaskUnread, useUnreadTaskIds } from "@/lib/task-read-state-client";
-import { ensureBridgeWorkspace } from "@/lib/bridge/archive-client";
-import { toast } from "@/lib/notifications/toast";
-import { Pin } from "lucide-react";
 import { i18n, useTranslation } from "@/i18n";
 import { Button as AuiButton } from "@/components/aui/components/Button";
 import {
@@ -62,26 +59,6 @@ function TaskProviderMark(args: {
       />
     </span>
   );
-}
-
-/**
- * Pin is the workspace's own preference: an unloaded workspace is read into the
- * runtime cache first, so pinning never needs to switch to it.
- */
-function SidebarTaskPin(args: { taskId: string; title: string; workspaceId: string; pinned: boolean }) {
-  useTranslation();
-  const label = i18n.t(args.pinned ? "panes:taskHistoryDrawer.unpinTask" : "panes:taskHistoryDrawer.pinTask", { title: args.title });
-  return <AuiButton size="xs" variant="quiet" iconOnly type="button" xstyle={styles.pinControl}
-    title={label}
-    aria-pressed={args.pinned}
-    aria-label={label}
-    onClick={() => {
-      void ensureBridgeWorkspace({ workspaceId: args.workspaceId })
-        .then(() => useAppStore.getState().pinTask({ taskId: args.taskId, workspaceId: args.workspaceId, pinned: !args.pinned }))
-        .catch(() => toast(i18n.t("panes:taskHistoryDrawer.pinFailed")));
-    }}>
-    <Pin className={sx(styles.pinIcon)} fill={args.pinned ? "currentColor" : "none"} aria-hidden />
-  </AuiButton>;
 }
 
 /** "2 queued · paused": a task's queued messages, or all folded ones. */
@@ -159,7 +136,6 @@ function WorkspaceProgressTaskRow(args: {
           />
         ) : null}
       </AuiButton>
-      {workspaceId ? <SidebarTaskPin taskId={item.taskId} title={item.title} workspaceId={workspaceId} pinned={Boolean(item.pinned)} /> : null}
       {workspaceId ? <TaskReadMenu workspaceId={workspaceId} taskId={item.taskId} title={item.title} /> : null}
     </li>
   );

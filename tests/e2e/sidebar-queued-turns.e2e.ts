@@ -10,7 +10,7 @@ const SHOTS = process.env.STAVE_E2E_SHOTS_DIR;
  * holds two messages queued before the restart. The snapshot restores them
  * paused, as a relaunch does.
  */
-async function seedApp(page: Page, options: { language: "en" | "ko"; themeMode: "light" | "dark"; pinned?: number }) {
+async function seedApp(page: Page, options: { language: "en" | "ko"; themeMode: "light" | "dark"; unread?: number }) {
   await page.addInitScript((seed) => {
     const repositoryPath = "/tmp/sidebar-queued";
     const updatedAt = new Date().toISOString();
@@ -18,13 +18,15 @@ async function seedApp(page: Page, options: { language: "en" | "ko"; themeMode: 
     const tasks = Array.from({ length: 5 }, (_, index) => ({
       id: `queued-${index}`, title: `Queued task ${index}`, provider: "codex", updatedAt, unread: false, archivedAt: null,
       controlMode: "interactive", controlOwner: "stave",
-      ...(seed.pinned !== undefined && index < seed.pinned ? { pinned: true } : {}),
     }));
     const queuedTurn = (id: string, content: string) => ({ id, queuedAt, content, attachedFilePaths: [], attachments: [] });
     const promptDraftByTask = {
       "queued-4": { text: "", attachedFilePaths: [], attachments: [], queuedTurns: [queuedTurn("q-1", "Run the tests"), queuedTurn("q-2", "Then open a PR")] },
     };
     const workspace = { id: "queued-workspace", name: "queued-workspace", updatedAt };
+    const marks = tasks.slice(1, 1 + (seed.unread ?? 0))
+      .map((task) => [JSON.stringify([workspace.id, task.id]), true]);
+    localStorage.setItem("stave:task-read-marks:v1", JSON.stringify(Object.fromEntries(marks)));
     const snapshot = { activeTaskId: tasks[0]!.id, tasks, messagesByTask: {}, openTaskTabIds: tasks.map((task) => task.id), promptDraftByTask };
     localStorage.setItem("stave:workspace-fallback:v1", JSON.stringify([{ ...workspace, snapshot }]));
     localStorage.setItem("stave-store", JSON.stringify({ state: {
@@ -54,7 +56,7 @@ for (const options of [
     const copy = COPY[options.language];
     const tree = page.getByTestId("workspace-progress-tasks");
     await expect(tree).toHaveCount(1);
-    // Nothing is running, unread or pinned, so no task row shows; the
+    // Nothing is running or unread, so no task row shows; the
     // disclosure alone says what waits.
     await expect(tree.locator("[data-workspace-progress-task]")).toHaveCount(0);
     const disclosure = tree.locator('[data-workspace-progress-disclosure="true"]');
@@ -92,7 +94,7 @@ for (const options of [
 
 test("the summary still shows when the visible task rows are already full", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await seedApp(page, { language: "en", themeMode: "light", pinned: 3 });
+  await seedApp(page, { language: "en", themeMode: "light", unread: 3 });
   const tree = page.getByTestId("workspace-progress-tasks");
   await expect(tree.locator("[data-workspace-progress-task]")).toHaveCount(3);
   await expect(tree.locator('[data-workspace-progress-task="queued-4"]')).toHaveCount(0);

@@ -121,13 +121,15 @@ type WorkspaceRowMenuState = {
 const WorkspaceRowMenuContext = createContext<WorkspaceRowMenuState | null>(null);
 
 /**
- * A workspace row's actions: Task history, Settings and Archive. The right-click
+ * A workspace row's actions: Pin, Task history, Settings and Archive. The right-click
  * menu on the whole row and the row's `⋮` button (`WorkspaceRowActions`) open the
  * same list and share the one settings dialog.
  */
 export function WorkspaceRowMenuScope(args: {
   workspaceId: string;
   workspaceName: string;
+  pinned: boolean;
+  onTogglePin: () => void;
   isDefault: boolean;
   branch?: string;
   repositoryPath: string;
@@ -150,6 +152,11 @@ export function WorkspaceRowMenuScope(args: {
   const [contextOpen, setContextOpen] = useState(false);
   const until = useCompletionPause(args.workspaceId, dropdownOpen || contextOpen);
   const entries: SidebarRowMenuEntry[] = [
+    {
+      key: "workspace-pin",
+      label: t(args.pinned ? "workspace:workspaceSidebarRows.unpin" : "workspace:workspaceSidebarRows.pin"),
+      onSelect: args.onTogglePin,
+    },
     {
       key: "task-history",
       label: t("workspace:workspaceSidebarRows.taskHistory"),

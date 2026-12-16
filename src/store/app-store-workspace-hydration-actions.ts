@@ -1,3 +1,4 @@
+import { forgetWorkspacePins } from "@/store/workspace-sidebar-pins";
 import { getPendingWorkspaceCheckouts, isWorkspaceCheckoutPending, withoutPendingWorkspaceRegistrations } from "@/store/workspace-creation-progress";
 import { isWorkspaceArchiveInProgress } from "@/lib/workspace-cleanup-activity";
 import { claimRestoredQueuedTurns } from "@/store/restored-queued-turns";
@@ -486,6 +487,7 @@ export function createWorkspaceHydrationActions(args: {
         repositoryPath: stateBeforeHydrate.repositoryPath,
         recentRepositories: stateBeforeHydrate.recentRepositories,
       });
+      const removedPinIds = new Set<string>();
       if (archivedWorktreePathSet.size > 0) {
         const archivedRowIds = rows
           .filter((row) => {
@@ -505,6 +507,7 @@ export function createWorkspaceHydrationActions(args: {
           const archivedRowIdSet = new Set(archivedRowIds);
           rows = rows.filter((row) => !archivedRowIdSet.has(row.id));
           for (const workspaceId of archivedRowIds) {
+            removedPinIds.add(workspaceId);
             delete branchById[workspaceId];
             delete pathById[workspaceId];
           }
@@ -598,6 +601,7 @@ export function createWorkspaceHydrationActions(args: {
           }
           for (const id of staleIds) {
             await closeWorkspacePersistence({ workspaceId: id });
+            removedPinIds.add(id);
           }
           if (staleIds.length > 0) {
             rows = rows.filter((row) => !staleIds.includes(row.id));
@@ -713,6 +717,7 @@ export function createWorkspaceHydrationActions(args: {
               persistedRowsById.get(workspaceId);
 
             if (!persistedWorkspace) {
+              removedPinIds.add(workspaceId);
               await persistWorkspaceSnapshot({
                 workspaceId,
                 workspaceName,
@@ -877,6 +882,7 @@ export function createWorkspaceHydrationActions(args: {
 
         const endedTurns = preferLoadedWorkspaceState ? [] : (appliedCacheRefresh?.endedTurns ?? []);
         return {
+          ...forgetWorkspacePins(state.settings, removedPinIds),
           ...(endedTurns.length > 0
             ? {
                 providerTurnActivityByTask: clearEndedTurnActivity({
@@ -1163,6 +1169,7 @@ export function createWorkspaceHydrationActions(args: {
       }
 
       const staleIdSet = new Set(staleIds);
+      const freshIds = newRows.filter((row) => !persistedRowsById.has(row.id)).map((row) => row.id);
       set((current) => {
         let nextWorkspaces = current.workspaces;
         if (staleIds.length > 0) {
@@ -1217,6 +1224,10 @@ export function createWorkspaceHydrationActions(args: {
         }
 
         return {
+          ...forgetWorkspacePins(current.settings, new Set([
+            ...staleIds,
+            ...freshIds.filter((id) => !current.workspaces.some((workspace) => workspace.id === id)),
+          ])),
           workspaces: nextWorkspaces,
           activeWorkspaceId: nextActiveWorkspaceId,
           workspaceBranchById: nextBranch,

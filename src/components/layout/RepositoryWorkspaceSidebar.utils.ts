@@ -38,6 +38,7 @@ export interface RepositorySidebarWorkspaceView {
   name: string;
   isDefault: boolean;
   branch?: string;
+  pinned?: boolean;
 }
 
 export interface RepositorySidebarCollapsedRepositoryView {
@@ -54,6 +55,39 @@ export interface RepositorySidebarCollapsedRepositoryView {
   workspacePathById: Record<string, string>;
   activeWorkspaceId: string;
   isCurrent: boolean;
+}
+
+export function prioritizePinned<T>(items: readonly T[], isPinned: (item: T) => boolean): T[] {
+  const pinned: T[] = [];
+  const unpinned: T[] = [];
+  for (const item of items) {
+    (isPinned(item) ? pinned : unpinned).push(item);
+  }
+  return [...pinned, ...unpinned];
+}
+
+export function orderSidebarRepositoriesByPins(
+  repositories: RepositorySidebarCollapsedRepositoryView[],
+  pinnedIds: readonly string[],
+): RepositorySidebarCollapsedRepositoryView[] {
+  if (pinnedIds.length === 0) return repositories;
+  const rank = new Map(pinnedIds.map((id, index) => [id, index]));
+  const projected = repositories.map((repository) => {
+    const pinned = repository.workspaces.filter((workspace) => rank.has(workspace.id));
+    if (pinned.length === 0) return { repository, priority: Number.MAX_SAFE_INTEGER };
+    pinned.sort((a, b) => rank.get(a.id)! - rank.get(b.id)!);
+    return {
+      repository: {
+        ...repository,
+        workspaces: [
+          ...pinned.map((workspace) => ({ ...workspace, pinned: true })),
+          ...repository.workspaces.filter((workspace) => !rank.has(workspace.id)),
+        ],
+      },
+      priority: rank.get(pinned[0]!.id)!,
+    };
+  });
+  return projected.sort((a, b) => a.priority - b.priority).map(({ repository }) => repository);
 }
 
 export const WORKSPACE_SHORTCUT_COUNT = 9;
@@ -246,6 +280,7 @@ export interface CollapsedWorkspaceEntry {
   branch?: string;
   isActive: boolean;
   startsRepositoryGroup: boolean;
+  pinned?: boolean;
 }
 
 export interface WorkspaceShortcutTarget {
@@ -429,24 +464,20 @@ export function buildCollapsedWorkspaceEntries(args: {
   repositories: RepositorySidebarCollapsedRepositoryView[];
   activeWorkspaceId: string;
 }): CollapsedWorkspaceEntry[] {
-  return args.repositories.reduce<CollapsedWorkspaceEntry[]>((entries, repository) => {
-    const startsAfterPreviousRepository = entries.length > 0;
-
-    for (const [workspaceIndex, workspace] of repository.workspaces.entries()) {
-      entries.push({
-        repositoryPath: repository.repositoryPath,
-        repositoryName: repository.repositoryName,
-        workspaceId: workspace.id,
-        workspaceName: workspace.name,
-        isDefault: workspace.isDefault,
-        branch: workspace.branch,
-        isActive: repository.isCurrent && workspace.id === args.activeWorkspaceId,
-        startsRepositoryGroup: startsAfterPreviousRepository && workspaceIndex === 0,
-      });
-    }
-
-    return entries;
-  }, []);
+  const entries = args.repositories.flatMap((repository) => repository.workspaces.map((workspace) => ({
+    repositoryPath: repository.repositoryPath,
+    repositoryName: repository.repositoryName,
+    workspaceId: workspace.id,
+    workspaceName: workspace.name,
+    isDefault: workspace.isDefault,
+    branch: workspace.branch,
+    isActive: repository.isCurrent && workspace.id === args.activeWorkspaceId,
+    ...(workspace.pinned ? { pinned: true } : {}),
+  })));
+  return prioritizePinned(entries, (entry) => Boolean(entry.pinned)).map((entry, index, ordered) => ({
+    ...entry,
+    startsRepositoryGroup: index > 0 && ordered[index - 1]?.repositoryPath !== entry.repositoryPath,
+  }));
 }
 
 export interface SidebarWorkQueueEntry {
@@ -531,10 +562,15 @@ export function buildVisibleWorkspaceShortcutTargets(args: {
   collapsedByRepositoryPath: Record<string, boolean>;
   repositories: RepositorySidebarCollapsedRepositoryView[];
 }): WorkspaceShortcutTarget[] {
+  if (args.collapsed) {
+    return buildCollapsedWorkspaceEntries({ repositories: args.repositories, activeWorkspaceId: "" })
+      .slice(0, WORKSPACE_SHORTCUT_COUNT)
+      .map(({ repositoryPath, workspaceId }) => ({ repositoryPath, workspaceId }));
+  }
   const targets: WorkspaceShortcutTarget[] = [];
 
   for (const repository of args.repositories) {
-    if (!args.collapsed && args.collapsedByRepositoryPath[repository.repositoryPath]) {
+    if (args.collapsedByRepositoryPath[repository.repositoryPath]) {
       continue;
     }
 
@@ -604,12 +640,11 @@ export interface WorkspaceProgressTaskItem {
   title: string;
   status: BridgeTaskStatus;
   providerId: ProviderId;
-  pinned?: boolean;
 }
 
 type WorkspaceProgressTaskSource = Pick<
   Task,
-  "id" | "title" | "provider" | "updatedAt" | "archivedAt" | "parentTaskId" | "pinned"
+  "id" | "title" | "provider" | "updatedAt" | "archivedAt" | "parentTaskId"
 >;
 
 /**
@@ -674,18 +709,15 @@ export function buildWorkspaceProgressTaskItems(args: {
           messages,
         }),
         updatedAt: task.updatedAt,
-        pinned: task.pinned,
       };
     })
-    // Status and attention lead; a pin only lifts a task within its status.
+    // Status and attention lead; most recent activity comes next.
     // Task History's manual order never applies here.
     .sort((left, right) => {
       const statusOrder = compareBridgeTaskStatus(left.status, right.status);
       if (statusOrder !== 0) {
         return statusOrder;
       }
-      const pinOrder = Number(Boolean(right.pinned)) - Number(Boolean(left.pinned));
-      if (pinOrder) return pinOrder;
       return right.updatedAt.localeCompare(left.updatedAt);
     })
     .map((item) => ({
@@ -693,7 +725,6 @@ export function buildWorkspaceProgressTaskItems(args: {
       title: item.title,
       status: item.status,
       providerId: item.providerId,
-      pinned: item.pinned,
     }));
 }
 
@@ -764,8 +795,8 @@ function summarizeHiddenQueuedTurns(
 
 /**
  * The compact default under a workspace row. Only tasks worth a glance show:
- * running or waiting, unread (a finished turn the user has not read) or
- * pinned, at most `WORKSPACE_TASK_ROW_LIMIT`. A workspace with none of them
+ * running, waiting, or unread, at most `WORKSPACE_TASK_ROW_LIMIT`.
+ * A workspace with none of them
  * stays one line; the rest fold into "+N more" until the user expands it.
  *
  * Queued messages of a folded task are summed on the disclosure
@@ -780,7 +811,7 @@ export function selectCompactWorkspaceTaskRows(args: {
   queuedByTask?: ReadonlyMap<string, TaskQueuedTurns>;
 }): { rows: WorkspaceProgressTaskItem[]; hiddenCount: number; hiddenQueued?: HiddenQueuedTurns } {
   const notable = args.items.filter(
-    (item) => item.status !== "idle" || item.pinned || args.unreadTaskIds.has(item.taskId),
+    (item) => item.status !== "idle" || args.unreadTaskIds.has(item.taskId),
   );
   const anyQueued = args.items.some((item) => args.queuedByTask?.has(item.taskId));
   if (notable.length === 0 && !anyQueued) {

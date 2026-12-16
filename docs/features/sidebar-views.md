@@ -20,8 +20,17 @@ for an answer, approval or sign-off. Select the number to open the most
 urgent request. Two requests for the same task count once here. Expand the
 project to see its full set of alerts.
 
-Pin an open task to return to it after reading it. A filled pin stays until
-you unpin the task. Pinning leaves unread, review and execution states alone.
+Open a workspace’s **⋮** or right-click menu and choose **Pin workspace**.
+The workspace moves to the top of its repository, and repositories with a
+pinned workspace move above other repositories. The collapsed icon rail puts
+pinned workspaces first across repositories. A pinned nested workspace appears
+at the repository’s top level and returns to its parent when unpinned.
+
+Pins are saved across restarts. Choose **Unpin workspace** to return the item
+to its regular order. Reordering pinned rows keeps their regular positions.
+Archiving a workspace clears its pin, so a restored workspace starts unpinned.
+Radar keeps its attention-based ordering. To pin an individual task in
+its history, use **Task History**.
 
 ## When To Use It
 

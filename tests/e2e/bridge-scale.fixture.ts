@@ -4,6 +4,7 @@ export interface BridgeScaleOptions {
   layout?: "table" | "tree" | "cards";
   workspaces?: number;
   tasksPerWorkspace?: number;
+  sidebarSettings?: { language: "en" | "ko"; themeMode: "light" | "dark"; uiDensity: "regular" | "compact" };
 }
 
 /** Repository boundaries of the default 40-workspace fixture (eight repositories). */
@@ -11,7 +12,7 @@ export const BRIDGE_SCALE_REPOSITORY_STARTS = [0, 1, 7, 13, 19, 25, 30, 35, 40];
 
 /** 2,000 tasks across 40 workspaces and eight repository boundaries by default. */
 export async function seedBridgeScale(page: Page, options: BridgeScaleOptions = {}) {
-  await page.addInitScript(({ layout, workspaceCount, tasksPerWorkspace, defaultStarts }) => {
+  await page.addInitScript(({ layout, workspaceCount, tasksPerWorkspace, defaultStarts, sidebarSettings }) => {
     performance.setResourceTimingBufferSize(5000);
     const updatedAt = new Date().toISOString();
     const rows = Array.from({ length: workspaceCount }, (_, workspaceIndex) => {
@@ -39,9 +40,11 @@ export async function seedBridgeScale(page: Page, options: BridgeScaleOptions = 
     localStorage.setItem("stave:workspace-fallback:v1", JSON.stringify(rows));
     const fixtureState = {
       ...rows[0]!.snapshot, ...repositories[0], recentRepositories: repositories,
-      settings: { bridgeBoardLayout: layout },
+      settings: { bridgeBoardLayout: layout, ...sidebarSettings },
     };
-    localStorage.setItem("stave-store", JSON.stringify({ state: fixtureState, version: 0 }));
+    if (!sidebarSettings || !localStorage.getItem("stave-store")) {
+      localStorage.setItem("stave-store", JSON.stringify({ state: fixtureState, version: 0 }));
+    }
     (window as unknown as { api: unknown }).api = {
       provider: { streamTurn: async () => [] },
       terminal: { runCommand: async () => ({ ok: true, code: 0, stdout: "", stderr: "" }) },
@@ -55,6 +58,7 @@ export async function seedBridgeScale(page: Page, options: BridgeScaleOptions = 
     workspaceCount: options.workspaces ?? 40,
     tasksPerWorkspace: options.tasksPerWorkspace ?? 50,
     defaultStarts: BRIDGE_SCALE_REPOSITORY_STARTS,
+    sidebarSettings: options.sidebarSettings,
   });
   await page.goto("/");
   await page.getByTestId("top-bar").waitFor();

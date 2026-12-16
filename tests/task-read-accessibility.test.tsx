@@ -57,14 +57,14 @@ test("a Bridge card row keeps its read menu and unread mark outside the row butt
   expect(html).toContain('aria-label="Read actions for Fix the billing table"');
 });
 
-test("a sidebar task row names its unread state and its controls name the task", () => {
+test("a sidebar task row announces unread state and offers read actions without task pinning", () => {
   const html = renderToStaticMarkup(createElement(WorkspaceProgressTaskTreeView, {
     items: [{ taskId: task.id, title: task.title, status: "idle", providerId: "codex" }],
     workspaceId, onOpenTask: () => {},
   }));
   expect(nestedButtons(html)).toBe(0);
   expect(buttonByAttribute(html, `data-workspace-progress-task="${task.id}"`)).toContain('aria-label="Fix the billing table, Idle, unread"');
-  expect(html).toContain('aria-label="Pin Fix the billing table"');
+  expect(html).not.toMatch(/aria-label="(?:Pin|Unpin) Fix the billing table"/);
   expect(html).toContain('aria-label="Read actions for Fix the billing table"');
 });
 
