@@ -1,4 +1,5 @@
 import { TarsFilePreviewProvider } from "./TarsFilePreview";
+import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
 import { ConversationMedia } from "@/components/ai-elements/conversation-media";
 import { LinkifiedText } from "@/components/ui/linkified-text";
 import { tarsMedia } from "./TarsAttachmentImages";
@@ -434,6 +435,7 @@ export function TarsConversation({ reviewBundle, clearReview, state, name, initi
     + (publish?.open ? `|open:${publish.open.id}` : "");
   const tooLong = text.length > TARS_MESSAGE_LIMIT;
   const [reviewError, setReviewError] = useState(false);
+  const [unlinking, setUnlinking] = useState<typeof reviewBundle>();
   const [checkingNotes, setCheckingNotes] = useState(false);
   const currentRun = useRef(targetRow?.agentRunId);
   useLayoutEffect(() => { currentRun.current = targetRow?.agentRunId; }, [targetRow?.agentRunId]);
@@ -720,11 +722,24 @@ export function TarsConversation({ reviewBundle, clearReview, state, name, initi
       </TarsRecordOpenWorkContext>
       {reviewBundle && reviewError ? <div className={sx(selectionStyles.toolbar)} role="alert">
         <span>{t("shell:tars.tray.bundleStale")}</span>
-        {text.includes(reviewBundle.text) ? <Button size="xs" variant="secondary" onClick={() => {
+        {text.includes(reviewBundle.text) ? <Button size="xs" variant="secondary" disabled={checkingNotes} onClick={() => {
           setTarsDraftText(text.replace(reviewBundle.text, "").trim());
           clearReview?.(false);
           setReviewError(false);
-        }}>{t("shell:tars.tray.discardBundle")}</Button> : null}
+        }}>{t("shell:tars.tray.discardBundle")}</Button> : <>
+          <Button size="xs" variant="secondary" disabled={checkingNotes} onClick={() => setUnlinking(reviewBundle)}>
+            {t("shell:tars.tray.unlinkReview")}
+          </Button>
+          <ConfirmDialog open={unlinking === reviewBundle} tone="neutral" defaultFocus="cancel"
+            title={t("shell:tars.tray.unlinkTitle")} description={t("shell:tars.tray.unlinkDetail")}
+            confirmLabel={t("shell:tars.tray.unlinkReview")} onCancel={() => setUnlinking(undefined)}
+            onConfirm={() => {
+              setUnlinking(undefined);
+              if (reviewCheck.current || unlinking !== reviewBundle) return;
+              clearReview?.(false);
+              setReviewError(false);
+            }} />
+        </>}
       </div> : null}
       <TarsIntakeSourceHeader source={intake?.source ?? null} target={target} status={intakeStatus} rowOf={rowById} disabled={composerDisabled}
         onKeep={() => { keepTarsIntakeTarget(); focusComposer(); }} onChoose={() => { chooseTarsIntakeTargetAgain(); focusComposer(); }}

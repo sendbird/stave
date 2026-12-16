@@ -1174,6 +1174,25 @@ test("review notes survive changing files and a modified file stops preparation"
   await expect(page.locator("[data-tars-composer] [role=alert]")).toContainText("Recheck the notes");
   await expect(editor(page)).toContainText("First comment");
   await expect(page.locator("[data-tars-message]")).toHaveCount(2);
+  const warning = composer(page).getByRole("alert");
+  await expect(warning.getByRole("button", { name: "Remove review quotes" })).toBeVisible();
+  const replacement = "Keep this edited message for the same work.";
+  await editor(page).fill(replacement);
+  const detach = warning.getByRole("button", { name: "Unlink review" });
+  await expect(detach).toBeVisible();
+  await detach.click();
+  const dialog = page.getByRole("dialog", { name: "Unlink this draft from the review?" });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await editor(page).press("Enter");
+  await expect(detach).toBeEnabled();
+  await expect(page.locator("[data-tars-message]")).toHaveCount(2);
+  await detach.click();
+  await dialog.getByRole("button", { name: "Unlink review" }).click();
+  await expect(warning).toHaveCount(0);
+  await expect(editor(page)).toHaveText(replacement);
+  await expect(page.locator("[data-tars-message]")).toHaveCount(2);
+  await editor(page).press("Enter");
+  await expect(page.locator("[data-tars-message]").filter({ hasText: replacement })).toHaveCount(1);
 });
 
 test("source run opens the selected output's timeline without opening the link", async ({ page }) => {

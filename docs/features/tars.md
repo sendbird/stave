@@ -1757,7 +1757,10 @@ recorded in the conversation.
   to collect comments from different files. **Prepare feedback** checks each file
   and fills an empty composer for the same work. Nothing is sent yet. Remove and
   reselect notes on changed files. While this Tars view remains open, sending the
-  prepared message checks both sides of each file again. The notes and automatic
+  prepared message checks both sides of each file again. If this check fails,
+  **Remove review quotes** removes the original quotes. If you edited or replaced
+  them, confirm **Unlink review** to keep the draft and stop automatic file
+  checks for it. Neither action sends the message. The notes and automatic
   recheck are session-local. After leaving the view, a saved message is ordinary
   editable text and needs manual review. **Compare with the previous run** in
   Changes or Report groups paths by which run recorded them. A missing path does
