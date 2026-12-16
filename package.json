@@ -51,7 +51,7 @@
     "preview": "vite preview",
     "lint": "oxlint --report-unused-disable-directives src electron server scripts evals",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.evals.json",
-    "typecheck:lens-main": "node scripts/typecheck-lens-main.mjs",
+    "typecheck:lens-main": "node --max-old-space-size=6144 scripts/typecheck-lens-main.mjs",
     "eval:prompts": "bun run scripts/prompt-evals.ts",
     "test": "bun test",
     "test:isolated": "node scripts/run-tests-isolated.mjs",
