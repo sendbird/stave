@@ -403,6 +403,33 @@ async function expectForegroundShimmer(page: Page, header: Locator, action: Loca
   await page.emulateMedia({ reducedMotion: "no-preference" });
 }
 
+test("the preview switches between English and Korean with both live labels visible", async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 800 });
+  await page.goto("/?stavePreview=trace-folding&locale=en&theme=dark");
+  const running = page.locator('[aria-labelledby="running"] [data-trace-anchor="header"]');
+  const thinking = page.locator('[aria-labelledby="thinking"] [data-trace-anchor="header"]');
+
+  for (const { lang, commandLabel, reasoningLabel, nextLanguage } of [
+    { lang: "en-US", commandLabel: "Running", reasoningLabel: "Thinking", nextLanguage: "한국어" },
+    { lang: "ko-KR", commandLabel: "실행 중", reasoningLabel: "추론 중", nextLanguage: "English" },
+  ]) {
+    await expect(page.locator("html")).toHaveAttribute("lang", lang);
+    for (const [header, text] of [[running, commandLabel], [thinking, reasoningLabel]] as const) {
+      const action = header.getByText(text, { exact: true });
+      await expectForegroundShimmer(page, header, action);
+      const start = await action.evaluate((element) => getComputedStyle(element).backgroundPosition);
+      await expect.poll(() => action.evaluate((element) => getComputedStyle(element).backgroundPosition))
+        .not.toBe(start);
+    }
+    await expect(running.getByText("bun run test:ui-layout", { exact: true })).toHaveCSS("animation-name", "none");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(400);
+    await page.getByRole("button", { name: nextLanguage, exact: true }).click();
+  }
+
+  await expect(page).toHaveURL(/locale=en/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "en-US");
+});
+
 for (const { locale, theme, density, width } of [
   { locale: "en", theme: "light", density: "regular", width: 1200 },
   { locale: "en", theme: "dark", density: "compact", width: 400 },
@@ -428,7 +455,8 @@ for (const { locale, theme, density, width } of [
     await page.mouse.move(0, 0);
     const mark = header.locator('[data-stage="command"]');
     await expect(mark.locator(":scope > path")).toHaveCount(2);
-    const bounds = await mark.evaluate((element) => {
+    // The glyph scales back into place after the hover disclosure ends.
+    await expect.poll(() => mark.evaluate((element) => {
       const box = element.getBoundingClientRect();
       return {
         width: box.width,
@@ -439,8 +467,7 @@ for (const { locale, theme, density, width } of [
             tile.bottom <= box.bottom && tile.left >= box.left;
         }),
       };
-    });
-    expect(bounds).toEqual({ width: 16, height: 16, contained: true });
+    })).toEqual({ width: 16, height: 16, contained: true });
     const finished = page.locator("#finished-with-failure").locator("..").locator('button[data-trace-anchor="header"]');
     await expect(finished).toHaveAttribute("aria-expanded", "false");
     await expect(finished.locator(".lucide-brain")).toHaveCount(1);

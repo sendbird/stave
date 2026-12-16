@@ -29,6 +29,7 @@
     "description": "Open a trace header to review earlier steps.",
     "darkMode": "Dark mode",
     "runningScenario": "Running · 25 steps with an interim update",
+    "thinkingScenario": "Reasoning in progress",
     "runningFailureScenario": "Running · A step failed",
     "finishedScenario": "Finished · All steps passed",
     "finishedFailureScenario": "Finished · A step failed",
