@@ -161,3 +161,19 @@ test("the conversation's text follows the chat font size, with secondary text sc
     expect(sizes.time).toBe(Math.round(size * 0.75));
   }
 });
+
+test("restoring a failed message cannot merge it into a different draft", async ({ page }) => {
+  await open(page, "", 1440);
+  const editor = page.locator("[data-tars-composer]").getByRole("textbox");
+  await editor.fill("Separate follow-up");
+  const restore = exchange(page, "g-c4").locator("[data-tars-message-resend]");
+  await restore.click();
+  await expect(editor).toHaveText("Separate follow-up");
+  await expect(exchange(page, "g-c4")).toContainText("Finish or clear");
+  await editor.fill("");
+  await restore.click();
+  await expect(editor).toContainText("summarize yesterday's runs.");
+  const once = await editor.innerText();
+  await restore.click();
+  await expect(editor).toHaveText(once);
+});

@@ -12,6 +12,7 @@ export type TarsDetailFields = Pick<TarsResponsibility, "detail" | "detailCode" 
 
 const DETAIL_KEYS = {
   dailyUsageLimit: "shell:tars.detail.dailyUsageLimit",
+  mergedBaseUnavailable: "shell:tars.detail.mergedBaseUnavailable",
   preparationFailed: "shell:tars.detail.preparationFailed",
   waitingForUser: "shell:tars.detail.waitingForUser",
   runPaused: "shell:tars.detail.runPaused",
@@ -152,13 +153,28 @@ export function describeTarsWorkingChanges(row: Pick<TarsResponsibility, "workin
     : i18n.t("shell:tars.workingChanges.clean");
 }
 
+export function describePrerequisite(wait: import("./types").TarsPrerequisiteWait | null): string {
+  if (!wait?.title) return i18n.t("shell:tars.next.queueMissing");
+  if (wait.merge === "unavailable") return i18n.t("shell:tars.next.queueWrongMerge", { title: wait.title });
+  if (wait.merge === "waiting") return i18n.t("shell:tars.next.queueMerge", { title: wait.title });
+  if (wait.merge === "unconfirmed") return i18n.t("shell:tars.next.queueCheckMerge", { title: wait.title });
+  if (wait.merge === "unpublished") return i18n.t("shell:tars.next.queueUnpublished", { title: wait.title });
+  if (wait.state === "paused") return i18n.t("shell:tars.next.queuePaused", { title: wait.title });
+  if (wait.state === "takenOver") return i18n.t("shell:tars.next.queueTakenOver", { title: wait.title });
+  if (wait.state === "completed") return i18n.t("shell:tars.next.queueSettling", { title: wait.title });
+  if (wait.state === "blocked") return i18n.t("shell:tars.next.queueBlocked", { title: wait.title });
+  if (wait.state === "resultReady") return i18n.t("shell:tars.next.queueReview", { title: wait.title });
+  return i18n.t(wait.state === "cancelled" ? "shell:tars.next.queueCancelled" : "shell:tars.next.queuePrerequisite", { title: wait.title });
+}
+
 /** Only scheduler evidence explains queued work or an ended execution's queued follow-up. */
 export function describeTarsQueueWait(row: Pick<TarsResponsibility, "state" | "queueWait">): string | null {
   const ended = hasEndedTarsExecution(row);
   if (row.state !== "queued" && !(ended && row.queueWait)) return null;
   const wait = row.queueWait;
   if (ended && wait?.code === "unknown") return null;
-  if (wait?.code === "capacity") return i18n.t("shell:tars.queueWait.capacity", { active: wait.active, limit: wait.limit });
+  if (wait?.code === "prerequisite") return describePrerequisite(wait);
+  if (wait?.code === "capacity") return i18n.t(wait.scope === "profile" ? "shell:tars.queueWait.profileCapacity" : "shell:tars.queueWait.capacity", { active: wait.active, limit: wait.limit });
   return i18n.t(wait?.code === "storageBusy" ? "shell:tars.queueWait.storageBusy" : "shell:tars.queueWait.unknown");
 }
 

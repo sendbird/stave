@@ -186,6 +186,8 @@ describe("Tars live progress", () => {
     expect(entries.find((entry) => entry.text === "Waiting for your approval")!.tone).toBe("attention");
     expect(entries.find((entry) => entry.text === `${reproduce} completed`)!.tone).toBe("done");
     expect(selectTarsRecentProgress(detail, 3)).toHaveLength(3);
+    // The card can skip the event list entirely when the timeline owns history.
+    expect(selectTarsRecentProgress({ ...detail, get events(): never { throw new Error("read history"); } }, 0)).toEqual([]);
     expect(projectTarsLiveProgress({ row: fixture().row, run: detail, now: msAt(10), recentLimit: 2 }).recent.map((entry) => entry.id)).toEqual(["event-11", "event-10"]);
   });
 

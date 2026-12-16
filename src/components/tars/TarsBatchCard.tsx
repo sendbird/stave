@@ -6,11 +6,12 @@ import { tarsControlReasonKey } from "@/lib/tars/control-reasons";
 import { formatResourceBytes } from "@/lib/performance/resource-manager";
 import { tarsBatchStyles as batchStyles } from "./tars-batch.styles";
 import { useEffect, useId, useMemo, useState } from "react";
+import { StateMark } from "@/components/aui/components/StateMark";
 import { Archive } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { formatList } from "@/i18n/format";
 import { Button } from "@/components/aui/components/Button";
-import { Button as LaneButton } from "@/components/ui";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { sx } from "@/components/aui/utils/stylex";
 import { tarsDecisionStyles as styles } from "./tars-decision.styles";
 import { TarsRecordRow, TarsRecordList } from "./TarsRecord";
@@ -63,7 +64,15 @@ export function TarsBatchCard({ record, busy, error, onConfirm, onRestore, onDec
       {t(record.action.kind === "cleanup" ? "shell:tars.batch.omitted.unfinished" : "shell:tars.batch.omitted.ended", { count: record.omitted })}</p> : null}
     {prUnavailable ? <p className={sx(styles.detail)} data-tars-batch-pr-unavailable="">{t("shell:tars.batch.prStatusUnavailable")}</p> : null}
   </>;
-  const details = <ul className={sx(batchStyles.list)}>{record.items.map(item => <li key={item.responsibilityId} className={sx(styles.payload)}>
+  // Keep the host's action order intact. Group exclusions for display only.
+  const groups = new Map<string, TarsBatchRecord["items"][number][]>();
+  groups.set("", []);
+  for (const item of record.items) {
+    const group = item.status === "skipped" && record.action.kind === "cleanup" ? item.reason || "skipped" : "";
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group)!.push(item);
+  }
+  const details = <ul className={sx(batchStyles.list)}>{Array.from(groups.values()).flat().map(item => <li key={item.responsibilityId} className={sx(styles.payload)}>
     <span className={sx(styles.payloadText)}>{item.name}</span><span className={sx(styles.detail)}>{item.repositoryPath}</span>
     <span className={sx(styles.detail)}>{t(`shell:tars.batch.verb.${item.action}`)} · {statusText(item)}{item.bytes !== null ? ` · ${formatResourceBytes(item.bytes)}` : ""}</span>
   </li>)}</ul>;
@@ -132,13 +141,20 @@ function useBatchOperation(initial: TarsBatchRecord | null) {
 export function TarsBatchProposal({ action, receipt, onSettled, onClose }: { action: TarsBatchAction; receipt?: TarsActionReceipt; onSettled?: () => void; onClose?: () => void }) {
   const { t } = useTranslation(["shell", "workspace"]);
   const { bridge, record, setRecord, busy, error, setError, invoke } = useBatchOperation(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let alive = true;
     if (bridge?.batch) void bridge.batch({ operation: "preview", action, ...(receipt ? { proposal: { messageId: receipt.messageId, actionIndex: receipt.actionIndex } } : {}) })
       .then(value => { if (alive) setRecord(value); }).catch(() => { if (alive) setError(t("shell:tars.batch.failed")); });
     return () => { alive = false; };
-  }, [action, bridge, receipt, setError, setRecord, t]);
-  if (!record) return <p role="status">{error ?? t("shell:tars.batch.loading")}</p>;
+  }, [action, attempt, bridge, receipt, setError, setRecord, t]);
+  if (!record && (error || !bridge?.batch)) return <div className={sx(batchStyles.status)} role="alert">
+    <span className={sx(styles.error)}>{error ?? t("shell:tars.batch.failed")}</span>
+    {bridge?.batch ? <Button size="xs" variant="secondary" onClick={() => { setError(undefined); setAttempt(value => value + 1); }}>{t("shell:tars.retry")}</Button> : null}
+  </div>;
+  if (!record) return <div role="status" className={sx(batchStyles.status)}>
+    <StateMark state="working" size="sm" motion="moving" />{t("shell:tars.batch.loading")}
+  </div>;
   return <TarsBatchCard record={record} busy={busy} error={error}
     onConfirm={() => void invoke("confirm").then(result => { if (result?.state === "applied") onSettled?.(); })}
     onRestore={() => void invoke("restore")}
@@ -146,17 +162,17 @@ export function TarsBatchProposal({ action, receipt, onSettled, onClose }: { act
 }
 
 const FINISHED: TarsBatchAction = { kind: "cleanup", scope: { kind: "all" }, deleteBranches: false, permanentlyDeleteArchived: false };
-/** The Done lane's one cleanup entry: a direct button, not a one-item menu. */
-export function TarsCleanupEntry() {
-  const { t } = useTranslation(["shell", "workspace"]);
-  const [open, setOpen] = useState(false);
-  if (typeof window === "undefined" || !window.api?.tars?.batch) return null;
-  const close = () => setOpen(false);
-  return <div data-tars-cleanup-entry="">
-    {/* The same button as the lane's Clear and Undo beside it. */}
-    <LaneButton variant="ghost" size="xs" disabled={open} onClick={() => setOpen(true)} data-tars-cleanup-open="">{t("shell:tars.batch.entry")}</LaneButton>
-    {open ? <TarsBatchProposal action={FINISHED} onSettled={close} onClose={close} /> : null}
-  </div>;
+/** Outside both tray layouts so a narrow Work popover cannot cover the dialog. */
+export function TarsCleanupDialog({ open, onClose, returnFocus }: { open: boolean; onClose: () => void; returnFocus: () => HTMLElement | null }) {
+  const { t } = useTranslation(["shell"]);
+  return <Dialog open={open} onOpenChange={next => { if (!next) onClose(); }}>
+    <DialogContent finalFocus={returnFocus} xstyle={batchStyles.dialog} data-tars-cleanup-dialog="">
+      <DialogHeader><DialogTitle>{t("shell:tars.batch.entry")}</DialogTitle></DialogHeader>
+      <div className={sx(batchStyles.body)}>
+        {open ? <TarsBatchProposal action={FINISHED} onSettled={onClose} onClose={onClose} /> : null}
+      </div>
+    </DialogContent>
+  </Dialog>;
 }
 
 /**

@@ -69,6 +69,23 @@ for (const [lang, theme, density] of [["en", "light", "regular"], ["ko", "dark",
   });
 }
 
+for (const width of [390, 1440]) test(`Manage targets the draft and leaves typing focus in the composer at ${width}px`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 900 });
+  await page.goto("/?stavePreview=tars&outputs=true&tray=true");
+  const composer = page.locator("[data-tars-composer]");
+  const editor = composer.getByRole("textbox");
+  await editor.fill("Keep my draft");
+  if (width < 1088) await page.locator("[data-tars-tray-indicator]").click();
+  const card = page.locator('[data-tars-card="search"]');
+  await card.locator("[data-tars-more-actions]").click();
+  await page.getByRole("menuitem", { name: "Follow up", exact: true }).click();
+  await expect(composer.locator("[data-tars-work-selection]")).toContainText("Speed up the search index rebuild");
+  await expect(editor).toBeFocused();
+  await editor.press("End");
+  await page.keyboard.type("!");
+  await expect(editor).toHaveText("Keep my draft!");
+});
+
 test("card follow-up selects rather than sends and clear removes the target", async ({ page }) => {
   await page.goto("/?stavePreview=tars&outputs=true&tray=true");
   const composer = page.locator("[data-tars-composer]");

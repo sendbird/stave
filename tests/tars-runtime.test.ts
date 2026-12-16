@@ -574,3 +574,26 @@ test("a window's snapshot leaves out the run-only mandate while the runtime stil
   expect(f.store.get(windowed.responsibilities[0]!.id)?.mandate).toBe(mandate);
   f.database.close();
 });
+
+test("a stopped runtime cannot mark a run blocked when its last read fails after restart", async () => {
+  let reject!: (cause: Error) => void;
+  let started!: () => void;
+  const entered = new Promise<void>(resolve => { started = resolve; });
+  const f = fixture({ observe: () => new Promise((_resolve, fail) => { reject = fail; started(); }) });
+  const row = f.store.create(input(), NOW);
+  await f.tick();
+  f.runtime.requestTick();
+  await entered;
+  f.runtime.stop();
+  const restarted = createTarsRuntime({ ...f.ports, observe: async () => ({ state: "running", detail: null }) });
+  restarted.requestTick();
+  await restarted.drain();
+  const before = f.store.get(row.id)!;
+  reject(new Error("old host disconnected"));
+  await f.runtime.drain();
+  expect(f.store.get(row.id)).toEqual(before);
+  expect(before.state).toBe("running");
+  expect(f.calls.filter(call => call.startsWith("run:"))).toEqual(["run:one"]);
+  restarted.stop();
+  f.database.close();
+});

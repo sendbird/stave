@@ -35,7 +35,7 @@ function fakeBridge(options: { push?: boolean } = {}) {
 const settle = async () => { for (let index = 0; index < 5; index++) await Promise.resolve(); };
 const current = () => useTarsSnapshotStore.getState().snapshot?.identity.name ?? null;
 
-afterEach(() => { useTarsSnapshotStore.setState({ snapshot: null }); });
+afterEach(() => { useTarsSnapshotStore.setState({ snapshot: null, readFailed: false }); });
 
 describe("coalesced Tars reads", () => {
   test("calls during a read share it and schedule exactly one trailing read", async () => {
@@ -169,4 +169,41 @@ describe("stale reads never overwrite newer state", () => {
     await settle();
     expect(current()).toBe("later read");
   });
+});
+
+test("a failed notification read marks the last work list stale until a newer read succeeds", async () => {
+  const f = fakeBridge();
+  const stop = subscribeTarsSnapshot(f.bridge);
+  f.reads[0]!.resolve(snapshot("running"));
+  await settle();
+  f.emit("snapshot");
+  f.reads[1]!.reject(new Error("unavailable"));
+  await settle();
+  expect(current()).toBe("running");
+  expect(useTarsSnapshotStore.getState().readFailed).toBe(true);
+  f.emit("snapshot");
+  f.reads[2]!.resolve(snapshot("finished"));
+  await settle();
+  expect(useTarsSnapshotStore.getState().readFailed).toBe(false);
+  expect(current()).toBe("finished");
+  stop();
+});
+
+test("a late failure cannot discredit a newer result and a late success cannot clear a newer outage", async () => {
+  const f = fakeBridge();
+  const read = () => readTarsSnapshot(f.bridge, { fresh: true }).catch(() => null);
+  const first = read();
+  publishTarsSnapshot(snapshot("confirmed"));
+  f.reads[0]!.reject(new Error("late failure"));
+  await first;
+  expect(useTarsSnapshotStore.getState().readFailed).toBe(false);
+  const older = read(), newest = read();
+  f.reads[2]!.reject(new Error("outage"));
+  await newest;
+  f.reads[1]!.resolve(snapshot("superseded"));
+  await older;
+  expect(current()).toBe("confirmed");
+  expect(useTarsSnapshotStore.getState().readFailed).toBe(true);
+  publishTarsSnapshot(snapshot("recovered"));
+  expect(useTarsSnapshotStore.getState().readFailed).toBe(false);
 });

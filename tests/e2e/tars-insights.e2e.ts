@@ -109,6 +109,7 @@ test.describe("Tars: what it knows and what it spent", () => {
     await expect(body).toHaveAttribute("data-tars-usage-status", "ready");
     await expect(body).toHaveAttribute("data-tars-usage-window", "sevenDays");
     await expect(usage.locator("[data-tars-usage-work]")).toHaveCount(4);
+    await expect(usage.locator("[data-tars-helper-usage]")).toHaveCount(1);
     // The sheet and its fonts can still move the toolbar after the data is ready.
     await page.evaluate(() => document.fonts.ready);
     await usage.evaluate(async (node) => {

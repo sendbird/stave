@@ -28,6 +28,7 @@ test("activity sorts independent inputs, groups local days, filters origin and o
   expect(groupTarsActivity(entries).map(group => group.entries.length)).toEqual([4, 1]);
   expect(groupTarsActivity(entries, "tars").flatMap(group => group.entries).every(entry => entry.doneByTars)).toBe(true);
   expect(groupTarsActivity(entries, "tars").flatMap(group => group.entries).some(entry => entry.id === "record:manual")).toBe(false);
+  expect(groupTarsActivity(entries, "issues").flatMap(group => group.entries).map(entry => entry.content.kind)).toEqual(["observation"]);
   expect(groupTarsActivity(entries, "needsYou")).toEqual([]);
   expect(groupTarsActivity(entries.slice().reverse())).toEqual(groupTarsActivity(entries));
 });

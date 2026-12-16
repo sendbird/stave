@@ -56,10 +56,10 @@ function host(file: string, task: TaskState, options: { queue?: boolean } = {}) 
     },
     ...(options.queue === false ? {} : {
       messages: conversations,
-      deliverMessage: async (row, text, turnId, pinned) => {
+      deliverMessage: async (row, text, turnId, admission) => {
         if (task.busy) return "busy";
-        const files = pinned ? await readTarsSavedMarkdown(row, pinned.refs, path.join(path.dirname(file), "report-files")) : [];
-        pinned?.assertAdmitted();
+        const files = admission.refs ? await readTarsSavedMarkdown(row, admission.refs, path.join(path.dirname(file), "report-files")) : [];
+        admission.assertAdmitted();
         if (task.deliver) return task.deliver(text, turnId, files);
         task.files?.push(...files.map(({ content }) => ({ taskId: row.taskId!, content })));
         task.said.push(text); task.turnIds.push(turnId);
@@ -553,4 +553,22 @@ describe("pinned Markdown follow-up delivery", () => {
     expect(f.task.files).toEqual([]);
     expect(f.task.said).toEqual([]);
   });
+});
+
+test("discarding an old run's queued message preserves a newer run's own directions", async () => {
+  const f = fixture();
+  const first = await f.tell("For the original run only");
+  const row = f.host.store.get(f.row.id)!;
+  const next = f.host.store.patch(row.id, row.revision, {
+    agentRunId: "new-run", followedRunId: "new-run", previousRunIds: [row.agentRunId!],
+  }, NOW);
+  const second = await f.tell("For the new run only", next);
+  expect(second.record.delivery?.agentRunId).toBe("new-run");
+  f.restart();
+  f.task.busy = false;
+  await f.tick();
+  await f.tick();
+  expect(f.record(first.record.requestId).delivery).toMatchObject({ status: "cancelled", reason: "ownershipLost" });
+  expect(f.record(second.record.requestId).delivery?.status).toBe("delivered");
+  expect(f.task.said).toEqual(["For the new run only"]);
 });

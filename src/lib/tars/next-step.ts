@@ -39,11 +39,11 @@ export const TARS_NEXT_ACTOR = {
   resultFollowUpQueued: "waiting", repeatedResult: "you", mergedDifferentHead: "you",
   // 4. The work stopped.
   unmet: "you", loop: "you", expired: "you", stopped: "you", taskGone: "you", scopeGone: "you", notVerified: "you", userRunEnded: "you",
-  staleVerification: "you", preparationFailed: "you", workingChangesGone: "you", taskChanged: "you", agentUnavailable: "you", unreadable: "you",
+  assessmentFailed: "you", staleVerification: "you", mergedBaseUnavailable: "you", preparationFailed: "you", workingChangesGone: "you", taskChanged: "you", agentUnavailable: "you", unreadable: "you",
   controlledElsewhere: "you", turnStartFailed: "you", noReport: "you", actionFailed: "you", blocker: "you", dailyLimit: "you",
   pausedTaskChanged: "you", pausedRuntimeChanged: "you", pausedWaitExpired: "you", pausedLimitReached: "you",
   // 5. Nobody has to act.
-  queueCapacity: "waiting", queueStorageBusy: "waiting", queueTurn: "waiting", pausedByYou: "waiting", stoppedInTask: "waiting", takenOver: "waiting",
+  queuePrerequisite: "waiting", queueCheckMerge: "you", queueStopped: "you", queueCapacity: "waiting", queueStorageBusy: "waiting", queueTurn: "waiting", pausedByYou: "waiting", stoppedInTask: "waiting", takenOver: "waiting",
   dailyReset: "waiting", missingReservation: "you", providerLimit: "waiting", eventWait: "waiting", yourTurn: "waiting", nextCheck: "waiting",
   // 6. Tars is working.
   preparing: "tars", working: "tars", helper: "tars", checkingExisting: "tars", followingUp: "tars",
@@ -57,7 +57,7 @@ export type TarsNextCode = keyof typeof TARS_NEXT_ACTOR;
 export interface TarsNextAttention { id?: string; kind?: string; confirms?: boolean }
 
 export type TarsNextRow = Pick<TarsResponsibility, "id" | "revision" | "state" | "detailCode" | "detailParams" | "completionGoal" | "publication" | "executionPending"
-  | "agentRunId" | "queueWait" | "stageWait" | "pendingRequests" | "waitingTaskId">;
+  | "agentRunId" | "failedFollowUpId" | "queueWait" | "stageWait" | "pendingRequests" | "waitingTaskId">;
 
 export interface TarsNextFacts {
   row: TarsNextRow;
@@ -97,7 +97,7 @@ const STAGE_GATE_CODE = {
 } as const satisfies Record<NonNullable<TarsStageWait["gate"]>, TarsNextCode>;
 
 const QUEUE_WAIT_CODE = {
-  capacity: "queueCapacity", storageBusy: "queueStorageBusy", unknown: "queueTurn",
+  prerequisite: "queuePrerequisite", capacity: "queueCapacity", storageBusy: "queueStorageBusy", unknown: "queueTurn",
 } as const satisfies Record<NonNullable<TarsResponsibility["queueWait"]>["code"], TarsNextCode>;
 
 function reasonCode<K extends Record<string, TarsNextCode>>(codes: K, reason: string | undefined): TarsNextCode | null {
@@ -129,6 +129,7 @@ function codeStep(row: Pick<TarsNextRow, "state" | "detailCode" | "detailParams"
     case "unverifiedCompletion": return canAcceptTarsCompletion(row) ? "unverified" : "notVerified";
     case "userRunReportedCompletion": case "userRunEnded": return "userRunEnded";
     case "staleVerification": return "staleVerification";
+    case "mergedBaseUnavailable": return "mergedBaseUnavailable";
     case "preparationFailed": return "preparationFailed";
     case "workingChangesUnavailable": return "workingChangesGone";
     case "scopeUnregistered": return "scopeGone";
@@ -213,11 +214,12 @@ export function tarsNextStep(facts: TarsNextFacts): TarsNextCode {
   if (decisions.length) return decisions.every((entry) => entry.id?.startsWith("tars:decision:unverified:")) ? "unverified" : "ask";
   if ((row.state === "resultReady" || row.state === "completed") && !row.executionPending
     && row.publication?.watch?.stopped === "mergedDifferentHead") return "mergedDifferentHead";
-  if (isTarsResponsibilityTerminal(row)) return doneCode(row);
+  if (isTarsResponsibilityTerminal(row)) return row.failedFollowUpId ? "assessmentFailed" : doneCode(row);
   // While work is held by choice, what Bridge lists for its task neither stops it nor asks anything new: it goes on when the user says.
   const roles = new Set(heldByChoice(row) ? [] : facts.attention.map((entry) => roleOf(entry.kind)));
   const request = requestCode(row, roles);
   if (request) return facts.followUp === "exhausted" ? "repeatedQuestion" : request;
+  if (row.failedFollowUpId) return "assessmentFailed";
   const ended = (code: TarsNextCode): TarsNextCode => facts.followUp === "exhaustedResult" && TARS_NEXT_ACTOR[code] === "you" ? "repeatedResult" : code;
   switch (row.state) {
     case "resultReady": return ended(resultCode(row));
@@ -227,7 +229,10 @@ export function tarsNextStep(facts: TarsNextFacts): TarsNextCode {
       return code === "unverified" || code === "checkingExisting" ? code : ended(code);
     }
     case "takenOver": return "takenOver";
-    case "queued": return row.queueWait ? QUEUE_WAIT_CODE[row.queueWait.code] : "queueTurn";
+    case "queued":
+      if (row.queueWait?.code === "prerequisite" && (row.queueWait.state === "cancelled" || row.queueWait.merge === "unavailable" || !row.queueWait.title)) return "queueStopped";
+      if (row.queueWait?.code === "prerequisite" && (row.queueWait.merge === "unconfirmed" || row.queueWait.merge === "unpublished")) return "queueCheckMerge";
+      return row.queueWait ? QUEUE_WAIT_CODE[row.queueWait.code] : "queueTurn";
     case "paused": return codeStep(row) ?? "pausedByYou";
     case "preparing":
       if (!row.agentRunId) return "preparing";

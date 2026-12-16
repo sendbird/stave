@@ -11,7 +11,7 @@ import { subscribeTarsProfiles } from "./tars-profiles-store";
  * own reads, a control's result, and the one read Bridge or a task makes when
  * it mounts. A control always reads ownership fresh first.
  */
-export const useTarsSnapshotStore = create<{ snapshot: TarsSnapshot | null }>(() => ({ snapshot: null }));
+export const useTarsSnapshotStore = create<{ snapshot: TarsSnapshot | null; readFailed: boolean }>(() => ({ snapshot: null, readFailed: false }));
 
 const NO_RESPONSIBILITIES: readonly TarsResponsibility[] = [];
 /**
@@ -30,7 +30,7 @@ export function tarsBridge(): TarsBridgeApi | undefined {
 /** Publishes a command's result; it is the newest known state. */
 export function publishTarsSnapshot(snapshot: TarsSnapshot) {
   publishedTicket = ++tickets;
-  useTarsSnapshotStore.setState({ snapshot });
+  useTarsSnapshotStore.setState({ snapshot, readFailed: false });
 }
 
 /**
@@ -45,9 +45,16 @@ export function readTarsSnapshot(bridge: TarsBridgeApi, options: { fresh?: boole
   const promise = bridge.get().then((snapshot) => {
     if (ticket > publishedTicket) {
       publishedTicket = ticket;
-      useTarsSnapshotStore.setState({ snapshot });
+      useTarsSnapshotStore.setState({ snapshot, readFailed: false });
     }
     return snapshot;
+  }, (error: unknown) => {
+    // Order failures with successes too. Keep the last known rows for inspection.
+    if (ticket > publishedTicket) {
+      publishedTicket = ticket;
+      useTarsSnapshotStore.setState({ readFailed: true });
+    }
+    throw error;
   }).finally(() => { if (reading?.promise === promise) reading = null; });
   reading = { bridge, promise };
   return promise;

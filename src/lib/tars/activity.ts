@@ -6,8 +6,8 @@ import type { TarsActivity, TarsResponsibility } from "./types";
 import type { TarsPublishRecord } from "./publication";
 
 type WorkAction = TarsActionReceipt["action"];
-export type TarsActivityFilter = "all" | "tars" | "needsYou";
-export const TARS_ACTIVITY_FILTERS: readonly TarsActivityFilter[] = ["all", "tars", "needsYou"];
+export type TarsActivityFilter = "all" | "tars" | "needsYou" | "issues";
+export const TARS_ACTIVITY_FILTERS: readonly TarsActivityFilter[] = ["all", "tars", "needsYou", "issues"];
 export type TarsActivityContent =
   | { kind: "action"; action: WorkAction | TarsActionRecord["action"]; status: TarsActionReceipt["status"] | "undone" }
   | { kind: "observation"; activity: TarsActivity }
@@ -98,6 +98,13 @@ export function groupTarsActivity(entries: readonly TarsActivityEntry[], filter:
   const days = new Map<string, { day: string; at: string; entries: TarsActivityEntry[] }>();
   for (const entry of [...entries].sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.id.localeCompare(b.id))) {
     if (filter === "tars" && !entry.doneByTars || filter === "needsYou" && !entry.needsYou) continue;
+    if (filter === "issues") {
+      const content = entry.content;
+      if (!(content.kind === "action" && content.status === "rejected"
+        || content.kind === "publication" && content.publication.status === "rejected"
+        || content.kind === "observation" && (content.activity.state === "blocked" || content.activity.prChecks?.state === "failed")
+        || content.kind === "inspection" && (content.status === "unavailable" || content.status === "notOwned"))) continue;
+    }
     const date = new Date(entry.at);
     const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
     if (!days.has(day)) days.set(day, { day, at: entry.at, entries: [] });

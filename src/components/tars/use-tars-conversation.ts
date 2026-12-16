@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { i18n } from "@/i18n";
 import type { TarsBridgeApi } from "@/lib/tars/types";
-import type { TarsAnswerInput, TarsAnswerResult, TarsConversation, TarsConversationSettings, TarsDismissInput, TarsMessageInput, TarsMessageView } from "@/lib/tars/conversation";
+import { tarsAttachmentSummary, type TarsAnswerInput, type TarsAnswerResult, type TarsConversation, type TarsConversationSettings, type TarsDismissInput, type TarsMessageInput, type TarsMessageView } from "@/lib/tars/conversation";
 import { coalesceTarsReads } from "@/store/tars-snapshot-store";
 import { createTarsRequestQueue } from "./use-tars";
 
@@ -13,7 +13,7 @@ export function mergeTarsMessage(conversation: TarsConversation, message: TarsMe
 
 export function useTarsConversation(bridge: TarsBridgeApi | undefined) {
   const [conversation, setConversation] = useState<TarsConversation | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{ error: string; requestId?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const latest = useRef<TarsConversation>({ settings: null, messages: [], receipts: [], activity: [], records: [] });
   const mounted = useRef(false);
@@ -21,29 +21,45 @@ export function useTarsConversation(bridge: TarsBridgeApi | undefined) {
   const queue = useRef(createTarsRequestQueue());
   const available = Boolean(bridge?.getConversation && bridge.sendMessage && bridge.cancelMessage && bridge.configureConversation);
   const apply = useCallback((value: TarsConversation) => { latest.current = value; if (mounted.current) setConversation(value); }, []);
-  const fail = useCallback((cause: unknown) => { if (mounted.current) setError(cause instanceof Error ? cause.message : i18n.t("shell:tars.conversation.failed")); }, []);
+  const fail = useCallback((cause: unknown, requestId?: string) => {
+    if (mounted.current) setFailure({ error: cause instanceof Error ? cause.message : i18n.t("shell:tars.conversation.failed"), requestId });
+  }, []);
   // A change during a read schedules one trailing read, so the last change is never missed.
   const refresh = useMemo(() => coalesceTarsReads(async () => {
     if (!bridge?.getConversation) return;
-    try { await queue.current(async () => { apply(await bridge.getConversation!()); if (mounted.current) setError(null); }); }
+    try { await queue.current(async () => { apply(await bridge.getConversation!()); if (mounted.current) setFailure(null); }); }
     catch (cause) { fail(cause); }
   }), [apply, bridge, fail]);
-  const mutate = useCallback(async <T,>(operation: () => Promise<T>): Promise<T | null> => {
+  const mutate = useCallback(async <T,>(operation: () => Promise<T>, requestId?: string): Promise<T | null> => {
     if (!available || mutating.current) return null;
     mutating.current = true; setBusy(true);
-    try { const result = await queue.current(operation); if (mounted.current) setError(null); void refresh(); return result; }
-    catch (cause) { fail(cause); return null; }
+    try { const result = await queue.current(operation); if (mounted.current) setFailure(null); void refresh(); return result; }
+    catch (cause) { fail(cause, requestId); return null; }
     finally { mutating.current = false; if (mounted.current) setBusy(false); }
   }, [available, fail, refresh]);
   const send = useCallback((input: TarsMessageInput, initialSettings: TarsConversationSettings) => mutate(async () => {
     // Initialize once from the app defaults. Sending never rewrites a saved global choice.
     if (!latest.current.settings) apply({ ...latest.current, settings: await bridge!.configureConversation!(initialSettings) });
-    const message = await bridge!.sendMessage!(input);
+    let message: TarsMessageView;
+    try { message = await bridge!.sendMessage!(input); }
+    catch (cause) {
+      // The profile-scoped host may have committed before its reply was lost.
+      // Read once without replaying the write. Preserve the original error if uncertain.
+      const snapshot = await bridge!.getConversation!().catch(() => null);
+      const saved = snapshot?.messages.find(item => item.requestId === input.requestId);
+      if (!snapshot || !saved || saved.origin || saved.text !== input.text.trim() ||
+          saved.target?.responsibilityId !== input.target?.responsibilityId ||
+          Boolean(saved.includeWorkingChanges) !== Boolean(input.includeWorkingChanges) ||
+          JSON.stringify(saved.attachments ?? []) !== JSON.stringify(input.attachments?.map(tarsAttachmentSummary) ?? []) ||
+          JSON.stringify(saved.savedMarkdown ?? []) !== JSON.stringify(input.savedMarkdown ?? [])) throw cause;
+      apply(snapshot);
+      return saved;
+    }
     apply(mergeTarsMessage(latest.current, message));
     return message;
-  }), [apply, bridge, mutate]);
+  }, input.requestId), [apply, bridge, mutate]);
   /** A send that stopped before it reached the host (its draft could not be saved) shows the same failure as one the host refused. */
-  const reportSendFailure = useCallback(() => fail(null), [fail]);
+  const reportSendFailure = useCallback((requestId: string | null) => fail(null, requestId ?? undefined), [fail]);
   const configure = useCallback((settings: TarsConversationSettings) => mutate(async () => {
     const saved = await bridge!.configureConversation!(settings);
     apply({ ...latest.current, settings: saved });
@@ -87,6 +103,6 @@ export function useTarsConversation(bridge: TarsBridgeApi | undefined) {
       document.removeEventListener("visibilitychange", onFocus);
     };
   }, [bridge, refresh]);
-  return { conversation, error, busy, available, refresh, send, reportSendFailure, configure, cancel, answer, dismiss };
+  return { conversation, error: failure?.error ?? null, failedRequest: failure?.requestId, busy, available, refresh, send, reportSendFailure, configure, cancel, answer, dismiss };
 }
 export type TarsConversationState = ReturnType<typeof useTarsConversation>;

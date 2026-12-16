@@ -67,8 +67,9 @@ export const tarsLiveStyles = stylex.create({
   /** Work that has gone quiet is named in the warning ink, never the running color. */
   stripAttention: {
     display: "inline-flex", alignItems: "center", gap: vars["--aui-space-4"], minWidth: 0,
-    overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: vars["--aui-color-warning-text"],
+    color: vars["--aui-color-warning-text"],
   },
+  stripText: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 
   /** The timeline's "Now" section: where the run stands before its stage history. */
   now: { display: "flex", flexDirection: "column", gap: vars["--aui-space-8"], minWidth: 0 },

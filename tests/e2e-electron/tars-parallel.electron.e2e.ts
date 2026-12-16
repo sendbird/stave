@@ -49,15 +49,19 @@ test("Tars starts independent worktrees concurrently and refills a configured sl
       { timeout: 90_000 }).toBe(2);
     const initial = (await snapshot()).responsibilities;
     expect(initial.filter((row) => row.state === "queued").map((row) => row.queueWait), JSON.stringify(initial.map(({ state, detail, requestId }) => ({ state, detail, requestId })))).toEqual([
-      { code: "capacity", active: 2, limit: 2 }, { code: "capacity", active: 2, limit: 2 },
+      { code: "capacity", scope: "global", active: 2, limit: 2 }, { code: "capacity", scope: "global", active: 2, limit: 2 },
     ]);
     // Provider fixture records actual native turn starts. Both start while neither held turn has ended.
     await expect.poll(async () => (await readFile(turnsFile, "utf8")).split("\n").filter(Boolean)
       .map((line) => JSON.parse(line)).filter((entry) => entry.runTurn).length, { timeout: 60_000 }).toBe(3);
-    const first = initial.find((row) => row.state === "running")!;
+    // Starting a provider turn can advance the observed revision. Act on the
+    // same run as the initial snapshot, with its post-start revision.
+    const started = initial.find((row) => row.state === "running")!;
+    const first = (await snapshot()).responsibilities.find(row => row.id === started.id)!;
+    expect(first).toMatchObject({ state: "running", agentRunId: started.agentRunId });
     const cancelled = await stave.page.evaluate((row) => window.api!.tars!.act({ requestId: "cancel-first", responsibilityId: row.id,
       expectedRevision: row.revision, operation: "cancel", source: "click" }), first);
-    expect(cancelled.record.status).toBe("applied");
+    expect(cancelled.record.status, cancelled.record.reason ?? undefined).toBe("applied");
     await expect.poll(async () => (await snapshot()).responsibilities.filter((row) => row.agentRunId).length,
       { timeout: 60_000 }).toBe(3);
     await stave.page.evaluate(() => window.api!.tars!.configureConversation!({ providerId: "claude-code", model: "sonnet", maxTurns: 4,

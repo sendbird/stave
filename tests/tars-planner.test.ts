@@ -626,3 +626,24 @@ test("selected work and automatic follow-ups keep only their own founding reques
   expect(JSON.stringify(auto)).not.toContain("Withdraw the old table restriction");
   f.database.close();
 });
+
+test("discarded plan entries never silently retarget ordered delegations", () => {
+  const output = readTarsDecisionOutput(JSON.stringify({ reply: "Order the work.", actions: [
+    { kind: "delegate" }, action, { ...action, title: "Wrong parent", afterAction: 0 }, { ...action, title: "Then", afterAction: 1 },
+    { ...action, title: "Finally", afterAction: 3 },
+  ] }));
+  expect(output.decision.actions).toEqual([action, { ...action, title: "Then", afterAction: 0 }, { ...action, title: "Finally", afterAction: 1 }]);
+  expect(output.decision.dropped?.map(item => item.index)).toEqual([0, 2]);
+});
+
+test("multiple prerequisites retain their original targets when a plan entry is dropped", () => {
+  const next = { ...action, prerequisites: [{ action: 1, needsFiles: true }, { action: 2 }, { workId: "prior" }] };
+  const output = readTarsDecisionOutput(JSON.stringify({ reply: "Ready", actions: [
+    { kind: "delegate" }, action, action, next, { ...next, prerequisites: [{ action: 0 }] },
+    { ...next, afterWorkId: "another" }, { ...next, prerequisites: [{ action: 6 }] },
+  ] }));
+  expect(output.decision.actions).toEqual([action, action, { ...next, prerequisites: [
+    { action: 0, needsFiles: true }, { action: 1 }, { workId: "prior" },
+  ] }]);
+  expect(output.decision.dropped?.map(d => d.index)).toEqual([0, 4, 5, 6]);
+});

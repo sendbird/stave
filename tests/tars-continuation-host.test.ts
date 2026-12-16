@@ -16,6 +16,7 @@ test("actual host continuation reuses execution identity, persists a separate wo
     import { AgentRunStore } from "./electron/persistence/agent-run-store";
     import { AgentAssignmentStore } from "./electron/persistence/agent-assignment-store";
     import { createAssignRuntime } from "./electron/host-service/supervision/assign-runtime";
+    import { cancelAgentRun } from "./src/lib/agent-runs/commands";
     import { createAgentRun, AgentRunStartInputSchema } from "./src/lib/agent-runs/domain";
     import { BUILTIN_AGENTS } from "./src/lib/agents/starters";
     import { compileAgentRunStagePrompt } from "./src/lib/agent-runs/briefing";
@@ -55,7 +56,14 @@ test("actual host continuation reuses execution identity, persists a separate wo
     mock.module("./electron/host-service/tars-runtime", () => ({ createTarsRuntime: ports => ports }));
     const { createHostTarsRuntime } = await import("./electron/host-service/tars-host");
     let starts = 0, provider = "codex";
-    const ports = createHostTarsRuntime({ assignments, agentRuns: { get: async ({ agentRunId }) => ({ ...persistence.agentRuns.getAggregate(agentRunId),
+    const ports = createHostTarsRuntime({ assignments, agentRuns: {
+      replyAsUser: async ({ agentRunId }, guard) => {
+        const run = persistence.agentRuns.getAgentRun(agentRunId);
+        guard(run);
+        beforeAdmission?.();
+        guard(run);
+      },
+      get: async ({ agentRunId }) => ({ ...persistence.agentRuns.getAggregate(agentRunId),
       report: { outcome: "completed", acceptanceCriteria: [{ text: "Original criterion", status: "met" }],
         links: [{ label: "Artifact", url: "https://example.test/artifact" }], leftBehind: [] } }), startAgentRun: async (raw, guard) => {
       beforeAdmission?.(); guard(); const input = AgentRunStartInputSchema.parse(raw);
@@ -143,7 +151,24 @@ test("actual host continuation reuses execution identity, persists a separate wo
     const stagePrompt = compileAgentRunStagePrompt(persistence.agentRuns.getAggregate(id));
     const agentPrompt = compileTaskAgentRole({ agent: savedAssignment.agent, providerId: provider,
       standards: savedAssignment.standards, role: savedAssignment.role ?? "primary" });
-    console.log(JSON.stringify({ results, id, replay, starts, next, inaccessible, expectedTurn, beforeStart, raceRefused, startsBeforeActual, reconciled, stagePrompt, agentPrompt, savedAssignmentText: savedAssignment.assignment, original: persistence.agentRuns.getAgentRun("old-success"),
+    // A new task run can arrive before Work observes it. The old run still
+    // exists, so checking its ID against the unchanged Work row is insufficient.
+    owned = persistence.tars.patch(owned.id, owned.revision, { state: "running", agentRunId: id }, now);
+    const say = () => ports.respondTask(owned, { operation: "message", input: { text: "Review the result." } });
+    await say();
+    beforeAdmission = () => {
+      const later = new Date(Date.parse(now) + 10000);
+      persistence.agentRuns.apply(cancelAgentRun({ aggregate: persistence.agentRuns.getAggregate(id), now: later }), later);
+      const replacement = createAgentRun({ id: "later-run", input: { workspaceId: "execution", leadTaskId: owned.taskId,
+        origin: "agent", workflow: tarsWorkflow(owned, now), assignment: "New instructions",
+        consent: { checkIns: "when-stuck", permissionMode: "auto", authorizedEffectStageIds: [] } },
+        repositoryPath: directory, fingerprint: { providerId: provider, model: "test-model" }, now: later });
+      const result = persistence.agentRuns.create(replacement, later);
+      if (!result.ok) throw new Error(result.message);
+    };
+    let replyRefusal;
+    try { await say(); } catch (error) { if (error.name !== "TarsOwnershipLostError") throw error; replyRefusal = error.name; }
+    console.log(JSON.stringify({ replyRefusal, results, id, replay, starts, next, inaccessible, expectedTurn, beforeStart, raceRefused, startsBeforeActual, reconciled, stagePrompt, agentPrompt, savedAssignmentText: savedAssignment.assignment, original: persistence.agentRuns.getAgentRun("old-success"),
       artifact: readFileSync(path.join(directory, "artifact.txt"), "utf8") }));
     db.close(); rmSync(directory, { recursive: true, force: true });
   `;
@@ -151,6 +176,7 @@ test("actual host continuation reuses execution identity, persists a separate wo
   expect(result.exitCode, result.stderr.toString()).toBe(0);
   const output = JSON.parse(result.stdout.toString());
   expect(output.results).toEqual([{ refused: ["TarsRunRefusedError", "missing", "archived", "repository", "detached", "branch", "owner"], busy: "busy" }, { refused: ["TarsRunRefusedError", "missing", "archived", "repository", "detached", "branch", "owner"], busy: "busy" }]);
+  expect(output.replyRefusal).toBe("TarsOwnershipLostError");
   expect(output.starts).toBe(1); expect(output.id).toBe(output.replay);
   expect(output.beforeStart).toBeNull(); expect(output.raceRefused).toBe(true); expect(output.startsBeforeActual).toBe(0);
   expect(output.reconciled).toBe(output.id);

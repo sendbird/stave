@@ -72,7 +72,7 @@ export function useTarsAgentRequests({ responsibilities, decisions, bridge, onSe
         // The published snapshot usually already dropped it; this covers a host that has not observed the task again yet.
         setGone((current) => new Set(current).add(item.ref));
       } else {
-        set(item.id, { sending: false, error: t(outcome.reasonKey), last: response });
+        set(item.id, { sending: false, error: t(outcome.kind === "failed" ? "shell:tars.tray.requestUncertain" : outcome.reasonKey), last: response });
       }
       if (outcome.kind !== "failed") settled.current?.();
       return outcome.kind === "delivered";

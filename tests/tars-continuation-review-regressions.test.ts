@@ -226,3 +226,32 @@ test.each([true, false])("an ended pinned continuation settles its own queued de
     persisted ? { status: "delivered" } : { status: "cancelled", reason: "ended" });
   expect(f.current.messages.getAction("later")?.delivery?.status).toBe("queued");
 });
+
+test.each(["withdraw", "pause", "cancel"] as const)("a plain queued message respects %s before prompt persistence", async operation => {
+  const f = fixture();
+  f.patch({ state: "running" });
+  await f.queue("plain");
+  let release!: () => void, enter!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const ready = new Promise<void>(resolve => { enter = resolve; });
+  f.current.ports.deliverMessage = async (_row, _text, turnId, admission) => {
+    enter();
+    await gate;
+    admission?.assertAdmitted();
+    f.persisted.add(turnId);
+    return "sent";
+  };
+  const tick = f.tick();
+  await ready;
+  const interrupt = operation === "withdraw" ? f.withdraw("plain") : actTars({
+    requestId: operation, operation, source: "click", responsibilityId: f.row().id, expectedRevision: f.row().revision,
+  }, { conversations: f.current.messages, runtime: f.current.runtime, now: () => NOW });
+  release();
+  await Promise.all([tick, interrupt]);
+  expect(f.persisted.size).toBe(0);
+  const status = operation === "withdraw" ? "withdrawn" : operation === "pause" ? "queued" : "cancelled";
+  expect(f.current.messages.getAction("plain")?.delivery?.status).toBe(status);
+  f.restart();
+  await f.tick();
+  expect(f.current.messages.getAction("plain")?.delivery?.status).toBe(status);
+});

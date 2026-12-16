@@ -7,6 +7,7 @@ import {
 } from "../../src/lib/providers/usage-statistics";
 import { readTurnRequestMeasurement } from "../../src/lib/providers/turn-request-measurement";
 import { METRIC_SUMS, TURN_METRICS, TURN_REQUEST_JSON, USAGE_CTE } from "./usage-statistics-query";
+import { DELEGATED_TASK_RUN_KIND } from "../../src/lib/runs/delegated-task";
 import { readTaskTurnUsage } from "./task-turn-usage";
 import { WorkspaceUsageStore } from "./workspace-usage-store";
 import type { BridgeEvent } from "../providers/types";
@@ -125,6 +126,15 @@ export class UsageStatisticsStore {
   /** The completed turns of the named tasks in a period, read by task and bounded (`task-turn-usage.ts`). */
   readTaskTurns(args: Parameters<typeof readTaskTurnUsage>[1]) {
     return readTaskTurnUsage(this.db, args);
+  }
+
+  /** Indexed, direct delegation edges only. Never infer ownership from a shared workspace. */
+  delegatedUsageTasks(parent: string, from: string, until: string, limit: number) {
+    return this.db.prepare(`SELECT workspace_id AS workspaceId, task_id AS taskId, created_at AS started, completed_at AS ended
+      FROM runs WHERE origin_kind = 'task' AND origin_id = ? AND kind = ? AND task_id IS NOT NULL
+      AND created_at < ? AND (completed_at IS NULL OR completed_at >= ?)
+      ORDER BY updated_at DESC LIMIT ?`).all(parent, DELEGATED_TASK_RUN_KIND, until, from, limit) as
+      { workspaceId: string; taskId: string; started: string; ended: string | null }[];
   }
 
   read(args: UsageStatisticsArgs): UsageStatisticsReport {

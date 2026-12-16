@@ -24,6 +24,7 @@ document.documentElement.dataset.uiDensity = params.get("density") === "compact"
 const fixture = buildTarsResultFixtures(new Date("2026-11-05T00:00:00Z"));
 const id = params.get("case") === "reported" ? fixture.ids.reported : fixture.ids.verified;
 const row = fixture.responsibilities.find((item) => item.id === id)!;
+if (params.get("case") === "stale") { row.state = "blocked"; row.detailCode = "staleVerification"; }
 const run = fixture.runs[row.agentRunId!]!;
 const report = run.report!;
 report.stages.at(-1)!.summary = ko

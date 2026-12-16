@@ -165,7 +165,10 @@ export function createTarsPrWatcher(ports: Ports) {
   }
   async function poll() {
     let archiveEnabled: boolean | undefined;
-    for (const row of ports.responsibilities.snapshot().responsibilities) {
+    const rows = ports.responsibilities.snapshot().responsibilities;
+    const fileInputs = new Set(rows.filter(row => row.state === "queued")
+      .flatMap(row => row.prerequisites?.filter(edge => edge.needsFiles).map(edge => edge.workId) ?? []));
+    for (const row of rows) {
       if (stopped) break;
       const publication = row.publication;
       if (publication?.state === "failed" && publication.commit) {
@@ -183,7 +186,7 @@ export function createTarsPrWatcher(ports: Ports) {
         else if ((watch.stopped === "expired" || watch.stopped === "unavailable") && !row.executionPending) {
           const awaitsArchive = row.executionWorkspaceId && row.executionWorkspaceId !== row.workspaceId && tarsAwaitsMergeForArchive(row)
             && (archiveEnabled ??= tarsArchivesMergedWorkspaces(ports.conversations.getSettings()));
-          if (row.state === "resultReady" || awaitsArchive) await settleExpired(row, publication, watch);
+          if (row.state === "resultReady" || awaitsArchive || fileInputs.has(row.id)) await settleExpired(row, publication, watch);
         }
         continue;
       }

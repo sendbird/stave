@@ -17,7 +17,7 @@ test.each(["en", "ko"] as const)("%s receipt names the workspace and todo once, 
   applyAppLocale(locale); await i18n.changeLanguage(locale);
   const conversation = workspaceConversationFixture(locale === "ko");
   const html = renderToStaticMarkup(createElement(TarsActionUndoContext.Provider, { value: undoApi },
-    createElement(TarsConversationMessage, { message: conversation.messages[0]!, receipts: conversation.receipts, records: conversation.records,
+    createElement(TarsConversationMessage, { message: conversation.messages[0]!, receipts: conversation.receipts, recordsByRequest: new Map(conversation.records.map(record => [record.requestId, record])),
       busy: false, name: "Tars", onCancel() {} })));
   expect(html).toContain(locale === "en" ? "Added a todo to Release:" : "릴리스에 할 일 추가:");
   expect(html.match(/data-tars-receipt-kind="workspace"/g)).toHaveLength(1);

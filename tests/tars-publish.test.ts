@@ -135,7 +135,7 @@ function fixture(options: { workspace?: boolean; base?: string; databasePath?: s
   };
   const publisher = createTarsPublisher(ports);
   /** Completed, verified work with an execution workspace, unless the patch says otherwise. */
-  const completed = (patch: Partial<Pick<TarsResponsibility, "state" | "detail" | "detailCode" | "executionWorkspaceId" | "completionGoal" | "resultVerifiedRunId">> = {}) => {
+  const completed = (patch: Partial<Pick<TarsResponsibility, "state" | "detail" | "detailCode" | "executionWorkspaceId" | "completionGoal" | "resultVerifiedRunId" | "mergedBase">> = {}) => {
     const created = responsibilities.create({ completionGoal: patch.completionGoal ?? "implementation", requestId: `work-${clock++}`, title: "Show the saved card first at checkout", instruction: "Do the work.",
       acceptanceCriteria: ["Checkout shows the saved card first."], workspaceId: "source", repositoryPath: "/tmp/web", providerId: "codex", branchName: HEAD }, NOW);
     const { completionGoal: _goal, ...change } = patch;
@@ -298,6 +298,17 @@ describe("Tars publish pins what it confirmed", () => {
     f.repo.state.remoteBases.add("int970");
     expect((await f.confirm(row, { expectedBase: "main" })).record).toMatchObject({ status: "rejected", reason: "stale" });
     expect((await f.confirm(row, { expectedBase: "other" })).record).toMatchObject({ status: "rejected", reason: "stale" });
+    expect(f.repo.commands("push")).toHaveLength(0);
+    expect(f.repo.commands("pr create")).toHaveLength(0);
+  });
+
+  test("a file consumer publishes only to its verified branch even when the source or remote default differs", async () => {
+    const f = fixture({ base: "main" });
+    const row = f.completed({ mergedBase: { branch: "release", commit: SHA, inputs: "a".repeat(64) } });
+    f.repo.state.remoteBases.add("release");
+    expect(await f.publisher.preview({ responsibilityId: row.id })).toMatchObject({ base: "release" });
+    f.repo.state.remoteBases.delete("release");
+    expect((await f.confirm(row)).record).toMatchObject({ status: "rejected", reason: "baseUnavailable" });
     expect(f.repo.commands("push")).toHaveLength(0);
     expect(f.repo.commands("pr create")).toHaveLength(0);
   });

@@ -10,6 +10,20 @@ import { revisionsMatch, type WorkspaceRevision } from "@/lib/agent-runs/verific
 import type { AcceptanceCriterionStatus } from "@/lib/workflows/stage-prompt";
 import type { TarsResponsibility } from "./types";
 
+/** The run may have ended successfully without satisfying the work's goal. */
+export function tarsCompletionLabel(row: TarsResponsibility) {
+  if (row.state === "completed") {
+    if (row.detailCode === "acceptedWithoutVerification") return "accepted";
+    if (row.detailCode === "finishedByUser") return "byUser";
+    if (row.detailCode === "userRunAfterPublication") return "laterRun";
+  }
+  if (row.state === "blocked" && row.detailCode === "staleVerification") return "reverify";
+  if (row.detailCode === "unverifiedCompletion" || (row.agentRunId && row.resultUnverifiedRunId === row.agentRunId)) return "notVerified";
+  if (row.state === "blocked") return "workBlocked";
+  if (row.state === "resultReady") return "ready";
+  return "completed";
+}
+
 /**
  * Whether the revision a piece of evidence was checked on is the one the run
  * ended on: `current`, `superseded` (both known, different), `finalUnknown`

@@ -13,6 +13,30 @@ const card = (model: ReturnType<typeof buildTarsTray>, id: string) =>
   [...model.lanes.needsYou, ...model.lanes.running, ...model.lanes.done].find((value) => value.row.id === id)!;
 
 describe("Tars tray read model", () => {
+  test("a stale or foreign request cannot borrow another proposal's confirmation", () => {
+    const f = fixtures();
+    const proposal = f.attentionItems[0]!;
+    const model = buildTarsTray({ ...f, attentionItems: [
+      { ...proposal, id: "tars:decision:removed:1" },
+      { ...proposal, tarsResponsibilityId: f.ids.billing },
+      proposal,
+    ] });
+    expect(card(model, f.ids.release).attention.map(entry => entry.decision?.messageId ?? null)).toEqual([null, "message-plan"]);
+    expect(card(model, f.ids.billing).attention[0]?.decision).toBeNull();
+  });
+
+  test("joining many task requests reads each responsibility a bounded number of times", () => {
+    const f = fixtures();
+    let reads = 0;
+    const responsibilities = Array.from({ length: 200 }, (_, i) => ({
+      ...f.responsibilities.find(row => row.id === f.ids.billing)!, id: `work-${i}`, get taskId() { reads++; return `task-${i}`; },
+    }));
+    const attentionItems = responsibilities.map((_, i) => ({ id: `request-${i}`, kind: "approval", taskId: `task-${i}` }));
+    const model = buildTarsTray({ responsibilities, attentionItems, runs: {} });
+    expect(model.lanes.needsYou).toHaveLength(200);
+    expect(reads).toBeLessThan(20 * responsibilities.length);
+  });
+
   test("lanes follow Bridge's attention rows, and each lane's count is the cards it holds", () => {
     const f = buildTarsTrayFixtures(start);
     const model = buildTarsTray({ responsibilities: f.responsibilities, attentionItems: f.attentionItems, runs: f.runs, pendingDecisions: f.pendingDecisions });
@@ -171,7 +195,8 @@ describe("Tars tray read model", () => {
     expect(tarsTrayStatus({ bridge: true, snapshot: null, error: null })).toBe("checking");
     expect(tarsTrayStatus({ bridge: true, snapshot: null, error: "Read failed." })).toBe("unavailable");
     expect(tarsTrayStatus({ bridge: false, snapshot: null, error: null })).toBe("unavailable");
-    expect(tarsTrayStatus({ bridge: true, snapshot: {}, error: "Later read failed." })).toBe("ready");
+    expect(tarsTrayStatus({ bridge: true, snapshot: {}, error: "Later read failed." })).toBe("stale");
+    expect(tarsTrayStatus({ bridge: true, snapshot: {}, error: null })).toBe("ready");
     const f = fixtures();
     expect(tarsPendingProposalKeys(null)).toBeNull();
     expect([...tarsPendingProposalKeys({ responsibilities: f.responsibilities, pendingDecisions: f.pendingDecisions })!]).toEqual(["confirm:message-plan:1"]);

@@ -46,7 +46,7 @@ for (const lang of ["en", "ko"]) for (const width of [1280, 390]) {
 /** The tray's scroll container: the pinned panel's body, or the popover's body. */
 async function trayScroller(page: Page) {
   return page.evaluateHandle(() => {
-    let node = document.querySelector("[data-tars-tray]")?.parentElement ?? null;
+    let node = document.querySelector("[data-tars-tray-lane]")?.parentElement ?? null;
     while (node && !/auto|scroll/.test(getComputedStyle(node).overflowY)) node = node.parentElement;
     return node!;
   });

@@ -20,15 +20,16 @@ export function createTarsRequestQueue() {
  */
 export function useTars(bridge: TarsBridgeApi | undefined) {
   const snapshot = useTarsSnapshotStore((state) => state.snapshot);
+  const readFailed = useTarsSnapshotStore(state => state.readFailed);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const mounted = useRef(false);
   const reading = useRef(false);
   const queue = useRef(createTarsRequestQueue());
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const settle = useCallback(async (operation: () => Promise<unknown>) => {
+  const settle = useCallback(async (operation: () => Promise<boolean>) => {
     try {
-      await queue.current(operation);
+      if (!await queue.current(operation)) return false;
       if (mounted.current) setError(null);
       return true;
     } catch (failure) {
@@ -40,14 +41,38 @@ export function useTars(bridge: TarsBridgeApi | undefined) {
     if (!bridge || reading.current) return;
     reading.current = true;
     // A queued read starts after earlier commands, so its ticket outranks their results.
-    try { await settle(() => readTarsSnapshot(bridge, { fresh: true })); } finally { reading.current = false; }
-  }, [bridge, settle]);
+    try {
+      await queue.current(() => readTarsSnapshot(bridge, { fresh: true }));
+    } catch {
+      // The shared store orders read failures against other reads and command results.
+    } finally { reading.current = false; }
+  }, [bridge]);
+  useEffect(() => {
+    if (!readFailed || !bridge) return;
+    let active = true;
+    let delay = 2000;
+    let timer: ReturnType<typeof setTimeout>;
+    const retry = async () => {
+      if (!active || !useTarsSnapshotStore.getState().readFailed) return;
+      if (document.visibilityState === "visible") {
+        await refresh();
+        delay = Math.min(delay * 2, 30000);
+      }
+      if (active && useTarsSnapshotStore.getState().readFailed) timer = setTimeout(retry, delay);
+    };
+    timer = setTimeout(retry, delay);
+    return () => { active = false; clearTimeout(timer); };
+  }, [bridge, readFailed, refresh]);
   const command = useCallback(async (operation: (api: TarsBridgeApi) => Promise<TarsSnapshot>) => {
-    if (!bridge) return false;
+    if (!bridge || useTarsSnapshotStore.getState().readFailed) return false;
     setBusy(true);
     try {
       // Other surfaces (Bridge, a task's run line) read ownership from the same snapshot.
-      return await settle(async () => publishTarsSnapshot(await operation(bridge)));
+      return await settle(async () => {
+        if (useTarsSnapshotStore.getState().readFailed) return false;
+        publishTarsSnapshot(await operation(bridge));
+        return true;
+      });
     } finally { if (mounted.current) setBusy(false); }
   }, [bridge, settle]);
   useEffect(() => {
@@ -57,5 +82,5 @@ export function useTars(bridge: TarsBridgeApi | undefined) {
     document.addEventListener("visibilitychange", onFocus);
     return () => { window.removeEventListener("focus", onFocus); document.removeEventListener("visibilitychange", onFocus); };
   }, [refresh]);
-  return { snapshot, error, busy, command, refresh };
+  return { snapshot, readFailed, error, busy, command, refresh, dismissError: () => setError(null) };
 }

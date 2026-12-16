@@ -162,6 +162,7 @@ describe("usage aggregation", () => {
 describe("reading usage from saved turns", () => {
   function open() {
     const database = new Database(":memory:");
+    database.exec("CREATE TABLE runs (kind TEXT, origin_kind TEXT, origin_id TEXT, workspace_id TEXT, task_id TEXT, created_at TEXT, updated_at TEXT, completed_at TEXT)");
     // The turns table as `SqliteStore` creates it, with the usage column its migration adds.
     database.exec(`CREATE TABLE turns (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, task_id TEXT NOT NULL, provider_id TEXT NOT NULL,
       created_at TEXT NOT NULL, completed_at TEXT, usage_json TEXT);
@@ -188,6 +189,34 @@ describe("reading usage from saved turns", () => {
   const ports = (store: ReturnType<typeof open>, responsibilities: TarsResponsibility[]) => ({
     tars: { snapshot: () => ({ runtime: "desktop" as const, identity: { id: "personal" as const, name: "Tars", instructions: "", updatedAt: period.until }, responsibilities }) },
     usageStatistics: store.usageStatistics, tarsConversations: store.tarsConversations,
+  });
+
+  test("the same task ID in two workspaces preserves both direct totals without attributing ambiguous helpers", () => {
+    const store = open();
+    store.add("first", "exec-a", "shared", "2026-11-10T01:00:00.000Z");
+    store.add("second", "exec-b", "shared", "2026-11-10T02:00:00.000Z");
+    const works = ["a", "b"].map(id => row({ id, taskId: "shared" }));
+    const report = readTarsUsageReport(ports(store, works), period, period.until);
+    expect(report.totals.today.turns).toBe(2);
+    expect(report.truncated).toBe(true);
+    store.database.close();
+  });
+
+  test("a delegated task counts once within its lifetime, including nested work, even with a cycle", () => {
+    const store = open();
+    const link = store.database.prepare("INSERT INTO runs VALUES ('delegated-task','task',?,?,?, '2026-11-10T01:00:00.000Z', '2026-11-10T05:00:00.000Z','2026-11-10T05:00:00.000Z')");
+    link.run("task-a", "other", "child");
+    link.run("child", "other", "nested");
+    link.run("nested", "exec-a", "task-a");
+    store.add("root", "exec-a", "task-a", "2026-11-10T01:00:00.000Z");
+    store.add("in", "other", "child", "2026-11-10T02:00:00.000Z");
+    store.add("out", "other", "child", "2026-11-10T06:00:00.000Z");
+    store.add("deep", "other", "nested", "2026-11-10T03:00:00.000Z");
+    const report = readTarsUsageReport(ports(store, [row({ id: "a" })]), period, period.until);
+    expect(report.totals.today.turns).toBe(3);
+    expect(report.works[0]?.helperUsage?.today.turns).toBe(2);
+    expect(report.truncated).toBe(true);
+    store.database.close();
   });
 
   test("only completed turns of each work's own task in the period are read, with the model the turn recorded", () => {

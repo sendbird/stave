@@ -455,3 +455,69 @@ test("a saved draft restores a pinned revision and its retry ID; a target edit n
   setTarsDraftAttachments([]);
   expect((await beginTarsDraftSend()).savedMarkdown).toBeUndefined();
 });
+
+test("a late send acknowledgement clears only the parked sending profile", async () => {
+  const a = fakeBridge(), b = fakeBridge();
+  await hydrateTarsDraft(a.bridge, "alpha");
+  setTarsDraftText("first request");
+  const sending = await beginTarsDraftSend();
+  await hydrateTarsDraft(b.bridge, "beta");
+  setTarsDraftText("second request");
+  a.host.saved = null; // The host removed the matching draft on admission.
+  settleTarsDraftSend({ ...sending, outcome: "sent" });
+  expect(draft().text).toBe("second request");
+  await hydrateTarsDraft(a.bridge, "alpha");
+  expect(draft().text).toBe("");
+  expect(draft().requestId).toBeNull();
+});
+
+test("an old read cannot populate another profile even when the bridge is reused", async () => {
+  const { host, bridge } = fakeBridge();
+  let resolve!: (value: TarsComposerDraft) => void;
+  host.read = new Promise(done => { resolve = done; });
+  const first = hydrateTarsDraft(bridge, "alpha");
+  host.read = Promise.resolve(null);
+  await hydrateTarsDraft(bridge, "beta");
+  resolve({ text: "alpha only", includeWorkingChanges: false, requestId: null });
+  await first;
+  expect(draft().text).toBe("");
+});
+
+test("a late save failure stays with its profile through quit and retry", async () => {
+  const a = fakeBridge(), b = fakeBridge();
+  await hydrateTarsDraft(a.bridge, "alpha");
+  a.host.failSave = true;
+  setTarsDraftText("unsaved alpha");
+  const saving = flushTarsDraft();
+  await hydrateTarsDraft(b.bridge, "beta");
+  expect(await saving).toBe(false);
+  await expect(flushTarsDraftForQuit()).rejects.toThrow("could not be saved");
+  expect(b.host.writes).toHaveLength(0);
+  setTarsDraftText("beta only");
+  expect(await flushTarsDraft()).toBe(true);
+  a.host.failSave = false;
+  await flushTarsDraftForQuit();
+  expect(a.host.saved?.text).toBe("unsaved alpha");
+  expect(b.host.saved?.text).toBe("beta only");
+});
+
+test("a failed pre-send save stops dispatch even if the next profile has no storage", async () => {
+  const a = fakeBridge();
+  await hydrateTarsDraft(a.bridge, "alpha");
+  a.host.failSave = true;
+  setTarsDraftText("must wait for storage");
+  const sending = beginOrStop();
+  await hydrateTarsDraft(undefined, "beta");
+  expect(await sending).toBeNull();
+  expect(draft().text).toBe("");
+});
+
+test("a cleared draft does not reappear when returning before the clear is saved", async () => {
+  const a = fakeBridge({ text: "previous message", includeWorkingChanges: false, requestId: null });
+  await hydrateTarsDraft(a.bridge, "alpha");
+  setTarsDraftText("");
+  const leave = hydrateTarsDraft(undefined, "beta");
+  await hydrateTarsDraft(a.bridge, "alpha");
+  await leave;
+  expect(draft().text).toBe("");
+});

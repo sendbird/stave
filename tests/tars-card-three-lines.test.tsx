@@ -17,7 +17,7 @@ function cases(): Record<"waiting" | "running" | "queued" | "blocked" | "held" |
   const tray = buildTarsTrayFixtures(start);
   const side = buildTarsSideViewFixtures(start);
   const queued: TarsResponsibility = { ...tray.responsibilities[1]!, id: "queued", requestId: "request-queued", title: "Speed up the search index rebuild", state: "queued",
-    queueWait: { code: "capacity", active: 1, limit: 1 }, branchName: undefined, taskId: null, agentRunId: null, executionWorkspaceId: null };
+    queueWait: { code: "capacity", scope: "global", active: 1, limit: 1 }, branchName: undefined, taskId: null, agentRunId: null, executionWorkspaceId: null };
   const checkout = side.responsibilities.find((row) => row.id === "checkout")!;
   const published: TarsResponsibility = { ...checkout, publication: { state: "opened", failedStep: null, commit: "f00ba12", branch: "tars/checkout", base: "main",
     commitMessage: "fix: show the saved card first", title: checkout.title, url: "https://example.com/acme/shop/pull/42", number: 42, error: null, reason: null, updatedAt: start.toISOString() } };
@@ -44,7 +44,7 @@ describe("a Tars work card reads in three lines", () => {
     const expected = {
       waiting: { lane: "needsYou", actor: "you", line: "You: confirm Tars's proposal to resume this work", action: "Confirm resume", shortcuts: ["workspace"] },
       running: { lane: "running", actor: "tars", line: "Tars: on stage Cause, attempt 2", action: null, shortcuts: ["workspace"] },
-      queued: { lane: "running", actor: "waiting", line: "Waiting: a free slot — 1 of 1 running", action: "Start now", shortcuts: [] },
+      queued: { lane: "running", actor: "waiting", line: "Waiting: global limit · 1/1 slots used", action: "Start now", shortcuts: [] },
       blocked: { lane: "needsYou", actor: "you", line: "You: see which criteria are unmet", action: "Open report", shortcuts: ["changes", "workspace"] },
       held: { lane: "running", actor: "waiting", line: "Waiting: you took this over", action: "Hand back", shortcuts: ["workspace"] },
       finished: { lane: "done", actor: "done", line: "Done: PR #42 open", action: "Open PR #42", shortcuts: ["pullRequest", "changes", "workspace"] },
@@ -65,13 +65,14 @@ describe("a Tars work card reads in three lines", () => {
       const primary = shown.filter((tag) => tag.includes("data-tars-card-primary"));
       expect(primary.length, name).toBe(want.action ? 1 : 0);
       if (want.action) expect(top, name).toContain(`>${want.action}<`);
-      // Nothing else is a control here: the title (a link once the task exists), the chevron, the shortcuts, the button.
+      // Nothing else is a control here: the title (a link once the task exists), Manage, the chevron, the shortcuts, the button.
       const title = shown.filter((tag) => tag.includes("data-tars-card-title"));
-      expect(shown.length, name).toBe(title.length + 1 + shortcuts.length + primary.length);
+      expect(shown.length, name).toBe(title.length + 2 + shortcuts.length + primary.length);
       expect(shown.filter((tag) => tag.includes("data-tars-card-details")), name).toHaveLength(1);
+      expect(top, name).toContain("data-tars-more-actions");
       expect(top, name).toContain('aria-expanded="false"');
       // Owner, helpers, branch, model, goal, stages and the other controls are the detail's.
-      for (const moved of ["Owner:", "helpers working", "data-tars-branch", "data-tars-model-selection", "Goal:", "data-run-segments", "data-tars-more-actions", "data-tars-monitor-brief"])
+      for (const moved of ["Owner:", "helpers working", "data-tars-branch", "data-tars-model-selection", "Goal:", "data-run-segments", "data-tars-monitor-brief"])
         expect(top, `${name}: ${moved}`).not.toContain(moved);
       // The old state words are gone from the card: the line says the state as the next step.
       for (const word of ["Needs you", "Working", "Blocked", "Paused", "Queued", "Running", "Result ready", "Taken over"]) expect(top, `${name}: ${word}`).not.toContain(`>${word}<`);
@@ -127,10 +128,12 @@ describe("a Tars work card reads in three lines", () => {
   test("everything that left the three lines is still in the card's detail", async () => {
     await applyAppLocale("en");
     const { running, waiting, queued, held } = cases();
-    const html = render(running);
+    const html = render({ ...running, row: { ...running.row, completionGoal: "implementation" } });
     const detail = detailOf(html);
-    for (const kept of ["Owner: Tars · 2 helpers working", `data-tars-branch="${running.branch}"`, "data-tars-model-selection", "Goal:", 'data-run-segments="done,now,pending"',
-      'data-tars-monitor-count="2/3"', "Follow up", 'data-tars-action="pause"', `data-tars-more-actions="${running.row.id}"`, "data-tars-monitor-brief", "data-tars-monitor-timeline"]) {
+    expect(detailOf(render(running))).not.toContain("data-tars-goal");
+    expect(detailOf(render(queued))).not.toContain("data-tars-facts");
+    for (const kept of ["2 helpers working", `data-tars-branch="${running.branch}"`, "data-tars-model-selection", "Goal:", 'data-run-segments="done,now,pending"',
+      'data-tars-monitor-count="2/3"', "Follow up", "data-tars-monitor-brief", "data-tars-monitor-timeline"]) {
       expect(detail, kept).toContain(kept);
     }
     // The card's button is not offered a second time in the detail.
@@ -140,18 +143,18 @@ describe("a Tars work card reads in three lines", () => {
     expect(render(held).split(">Hand back<").length - 1).toBe(1);
   });
 
-  test("work still being prepared has a plain title and no button, and keeps Pause in its detail", async () => {
+  test("work still being prepared has a plain title with Manage and details", async () => {
     await applyAppLocale("en");
     const tray = buildTarsTrayFixtures(start);
     const preparing: TarsResponsibility = { ...tray.responsibilities.find((row) => row.id === "billing")!, state: "preparing", taskId: "tars-billing", executionWorkspaceId: null, agentRunId: null };
     const card = Object.values(buildTarsTray({ responsibilities: [preparing], attentionItems: [], runs: {} }).lanes).flat()[0]!;
     const html = render(card);
-    // Only the chevron: its task is named before it exists, so the title is text.
-    expect(controls(folded(html)).length).toBe(1);
+    // Manage and the chevron: its task is named before it exists, so the title is text.
+    expect(controls(folded(html)).length).toBe(2);
     expect(html).toContain('data-tars-next="preparing"');
     expect(text(folded(html))).toContain("Tars: preparing the workspace");
     expect(html).not.toContain(">Open task<");
-    expect(detailOf(html)).toContain('data-tars-action="pause"');
+    expect(folded(html)).toContain("data-tars-more-actions");
   });
 
   test("work the user continued in its task says once whose turn it is, and keeps its stages in the detail", async () => {

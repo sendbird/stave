@@ -107,15 +107,19 @@ function restoredIntake(saved: TarsDraftIntakeSnapshot | undefined): TarsDraftIn
   return { source: saved.source, targetAtImport: saved.targetAtImport, choice: saved.choice, before: restoredBody(saved.before) };
 }
 
-function write(draft: TarsComposerDraft): Promise<boolean> {
-  const save = bridge?.saveDraft;
-  if (!save) return queue;
-  // Over the stored limit the draft stays in memory; the last saved copy is left as it was.
-  if (draft.text.length > TARS_DRAFT_MAX_CHARS) return queue;
-  const value = isEmptyTarsComposerDraft(draft) ? null : draft;
-  queue = queue.then(() => save({ draft: value })).then(() => true, () => {
-    // A failed save keeps the draft in memory, unsaved, so the next flush (a change, leaving, quitting) tries again; the words are never logged.
-    dirty = true;
+// A failed write belongs to the profile and bridge it started on, even while
+// another profile is active. Only the newest write for each profile may retry.
+type DraftWrite = { save: () => Promise<unknown>; failed: boolean };
+const outstanding = new Map<string, DraftWrite>();
+
+function enqueue(profile: string, entry: DraftWrite): Promise<boolean> {
+  outstanding.set(profile, entry);
+  entry.failed = false;
+  queue = queue.then(entry.save).then(() => {
+    if (outstanding.get(profile) === entry) outstanding.delete(profile);
+    return true;
+  }, () => {
+    entry.failed = true;
     console.warn("[tars] the composer draft could not be saved");
     return false;
   });
@@ -128,9 +132,22 @@ function write(draft: TarsComposerDraft): Promise<boolean> {
  */
 export function flushTarsDraft(): Promise<boolean> {
   if (timer) { clearTimeout(timer); timer = null; }
-  if (!dirty) return queue;
+  const profile = owner;
+  const save = bridge?.saveDraft;
+  const changed = dirty;
   dirty = false;
-  return write(snapshot());
+  if (profile === null || !save) return Promise.resolve(true);
+  if (changed) {
+    const draft = snapshot();
+    // Over the stored limit the draft stays in memory.
+    if (draft.text.length <= TARS_DRAFT_MAX_CHARS) {
+      const value = isEmptyTarsComposerDraft(draft) ? null : draft;
+      return enqueue(profile, { save: () => save({ draft: value }), failed: false });
+    }
+  }
+  const entry = outstanding.get(profile);
+  if (entry?.failed) return enqueue(profile, entry);
+  return entry ? queue.then(() => !entry.failed) : Promise.resolve(true);
 }
 
 /**
@@ -140,8 +157,13 @@ export function flushTarsDraft(): Promise<boolean> {
  * draft store there is nothing to save and it resolves.
  */
 export async function flushTarsDraftForQuit(): Promise<void> {
-  // Never the words: only that the latest draft was not written.
-  if (!(await flushTarsDraft().catch(() => false))) throw new Error("The Tars draft could not be saved."); // i18n-ignore: diagnostic for the quit flush log
+  for (const [profile, entry] of outstanding) {
+    if (profile !== owner && entry.failed) void enqueue(profile, entry);
+  }
+  // Never the words: only that a draft was not written.
+  const current = flushTarsDraft();
+  await queue;
+  if (!(await current) || outstanding.size) throw new Error("The Tars draft could not be saved."); // i18n-ignore: diagnostic for the quit flush log
 }
 
 function schedule() {
@@ -219,14 +241,16 @@ export function hydrateTarsDraft(next: DraftBridge | undefined, profileId: strin
     window.addEventListener("pagehide", flushOnLeave);
     document.addEventListener("visibilitychange", flushOnHide);
   }
-  const read = next?.getDraft;
+  // A parked clear is intentional. A read racing its save could resurrect old text.
+  const read = outstanding.has(profileId) ? undefined : next?.getDraft;
   if (!read) {
     useTarsDraftStore.setState({ ready: true });
     hydrating = Promise.resolve();
     return hydrating;
   }
-  hydrating = read().then((saved) => {
-    if (bridge !== next) return;
+  // The same bridge may be selected again while an earlier read is still pending.
+  const pending = read().then((saved) => {
+    if (hydrating !== pending) return;
     const current = useTarsDraftStore.getState();
     if (saved && isEmptyTarsComposerDraft(current) && !current.attachments.length && current.requestId === null && !current.intake) {
       const { intake, ...body } = saved;
@@ -235,9 +259,24 @@ export function hydrateTarsDraft(next: DraftBridge | undefined, profileId: strin
     } else useTarsDraftStore.setState({ ready: true });
   }).catch(() => {
     // Unreadable storage: the composer still works, with a draft that lasts for this window.
-    if (bridge === next) useTarsDraftStore.setState({ ready: true });
+    if (hydrating === pending) useTarsDraftStore.setState({ ready: true });
   });
-  return hydrating;
+  hydrating = pending;
+  return pending;
+}
+
+/** Restoring history must never combine two instructions or carry another work's files. */
+export function restoreFailedTarsMessage(message: { text: string; target?: TarsWorkTarget; includeWorkingChanges?: boolean }): boolean {
+  const current = useTarsDraftStore.getState();
+  const sameTarget = current.target?.responsibilityId === message.target?.responsibilityId;
+  if (!current.ready || current.reading || current.intake || current.requestId || current.attachments.length ||
+      current.savedMarkdown?.length || (current.target && !sameTarget)) return false;
+  const includeWorkingChanges = Boolean(message.includeWorkingChanges);
+  if (current.text || current.includeWorkingChanges) {
+    return sameTarget && current.text === message.text && current.includeWorkingChanges === includeWorkingChanges;
+  }
+  update({ text: message.text, target: message.target, includeWorkingChanges });
+  return true;
 }
 
 /** An edit is a new message: it drops the request ID a failed send left, so the next send cannot be mistaken for a retry. */
@@ -309,7 +348,7 @@ export async function beginTarsDraftSend(): Promise<{ requestId: string; text: s
   useTarsDraftStore.setState({ requestId });
   dirty = true;
   // No message carries this request ID yet, so keeping it for the next try is still the same, unsent request.
-  if (!(await flushTarsDraft()) && bridge?.saveDraft) return null;
+  if (!(await flushTarsDraft())) return null;
   // The words as they stand in the draft, not as sent (the composer trims what it sends), so settling compares like with like.
   return { requestId, text, includeWorkingChanges, attachments, ...(target ? { target, savedMarkdown } : {}) };
 }
@@ -326,7 +365,17 @@ export async function beginTarsDraftSend(): Promise<{ requestId: string; text: s
 export function settleTarsDraftSend(args: { requestId: string; text: string; outcome: "sent" | "failed" | "unsent" }) {
   if (args.outcome === "unsent") return;
   const current = useTarsDraftStore.getState();
-  if (current.requestId !== args.requestId) return;
+  if (current.requestId !== args.requestId) {
+    // The user changed profiles in flight. Admission already removed the matching
+    // persisted draft. Never write the old result through the active bridge.
+    for (const [profileId, saved] of parked) {
+      if (saved.requestId !== args.requestId || saved.text !== args.text) continue;
+      if (args.outcome === "sent") parked.delete(profileId);
+      else parked.set(profileId, { ...saved, requestId: null });
+      break;
+    }
+    return;
+  }
   if (args.outcome === "sent" && current.text === args.text) {
     dropDraftRead();
     update({ ...EMPTY });
@@ -342,6 +391,7 @@ export function resetTarsDraftForTests() {
   bridge = undefined;
   owner = null;
   parked.clear();
+  outstanding.clear();
   hydrating = null;
   queue = Promise.resolve(true);
   read = null;

@@ -119,6 +119,14 @@ export const TarsControlOperationSchema = z.enum([
   "approve", "deny", "answer", "message", "requestChanges",
 ]);
 export type TarsControlOperation = z.infer<typeof TarsControlOperationSchema>;
+/**
+ * Controls that take the work from Tars or end it; a message still open for it
+ * (queued, or under way and not confirmed said) is then cancelled with the
+ * control. A hand-back ends a takeover: words still kept then were confirmed
+ * before it (none are admitted while the user holds the work), so they go too.
+ */
+export const TARS_ENDS_QUEUED_MESSAGES: ReadonlyMap<string, "takenOver" | "ended"> = new Map([
+  ["takeover", "takenOver"], ["handBack", "takenOver"], ["cancel", "ended"], ["acceptCompletion", "ended"]]);
 /** Answers to a request waiting in the work's task, and the user's words to its run; each carries `input`. */
 export type TarsTaskOperation = "approve" | "deny" | "answer" | "message" | "requestChanges";
 export const TARS_TASK_OPERATIONS: ReadonlySet<TarsControlOperation> = new Set(["approve", "deny", "answer", "message", "requestChanges"]);
@@ -225,7 +233,7 @@ export function isTarsRunCommandOperation(operation: TarsControlOperation): oper
  * subsystems' errors carry no code.
  */
 export const TarsDetailCodeSchema = z.enum([
-  "preparationFailed",
+  "preparationFailed", "mergedBaseUnavailable",
   "waitingForUser", "runPaused", "runStopped", "incompleteReport", "staleVerification",
   "scopeUnregistered", "taskIdentityChanged", "taskInUse", "executionAgentUnavailable", "assignmentUnavailable",
   "executionExists", "ownershipUnverified", "ownershipChanged", "taskUnavailable", "takenOverInTask",
@@ -409,6 +417,9 @@ export type TarsStageWait = z.infer<typeof TarsStageWaitSchema>;
  * admission; work admitted before they were saved has none (see `buildTarsBrief`).
  */
 const TarsAdmittedWorkFields = {
+  /** Immutable ordering edge, resolved by the host from the earlier receipt. */
+  afterWorkId: IdSchema.optional(),
+  prerequisites: z.array(z.object({ workId: IdSchema, needsFiles: z.literal(true).optional() }).strict()).min(1).max(8).optional(),
   useConversationTools: z.literal(true).optional(),
   branchName: z.string().trim().min(1).max(TARS_BRANCH_NAME_MAX_CHARS + TARS_BRANCH_SUFFIX_CHARS).optional(),
   mandate: z.string().trim().min(1).max(TARS_MESSAGE_MAX_CHARS).optional(),
@@ -429,9 +440,22 @@ export const AdmittedTarsResponsibilityInputSchema = CreateTarsResponsibilityInp
 }).strict();
 export type AdmittedTarsResponsibilityInput = z.input<typeof AdmittedTarsResponsibilityInputSchema>;
 
+const PrerequisiteWaitSchema = z.object({
+  workId: IdSchema.optional(),
+  title: z.string().nullable(), state: TarsStateSchema.nullable(),
+  merge: z.enum(["waiting", "unavailable", "unpublished", "unconfirmed"]).optional(),
+  pullRequest: z.string().url().startsWith("https://").optional(),
+}).strict();
+export type TarsPrerequisiteWait = z.infer<typeof PrerequisiteWaitSchema>;
+
 /** Live scheduler evidence; projected on reads, never persisted as a historical blocker. */
 export const TarsQueueWaitSchema = z.discriminatedUnion("code", [
-  z.object({ code: z.literal("capacity"), active: z.number().int().min(0), limit: z.number().int().min(1) }).strict(),
+  PrerequisiteWaitSchema.extend({
+    code: z.literal("prerequisite"),
+    others: z.array(PrerequisiteWaitSchema).max(7).optional(),
+    satisfied: z.array(z.object({ workId: IdSchema, title: z.string(), merged: z.boolean() }).strict()).max(7).optional(),
+  }),
+  z.object({ code: z.literal("capacity"), scope: z.enum(["profile", "global"]), active: z.number().int().min(0), limit: z.number().int().min(1) }).strict(),
   z.object({ code: z.literal("storageBusy") }).strict(),
   z.object({ code: z.literal("unknown") }).strict(),
 ]);
@@ -461,6 +485,10 @@ export const TarsResponsibilitySchema = CreateTarsResponsibilityInputSchema.exte
   revision: z.number().int().min(1),
   state: TarsStateSchema,
   queueWait: TarsQueueWaitSchema.optional(),
+  /** Pinned before checkout. Recovery must never substitute a new branch tip. */
+  mergedBase: z.object({ branch: TarsPublicationSchema.shape.base, commit: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/), inputs: z.string().regex(/^[0-9a-f]{64}$/) }).strict().optional(),
+  /** Snapshot only. The current unsuccessful automatic assessment, if still actionable. */
+  failedFollowUpId: IdSchema.optional(),
   detail: z.string().max(2_000).nullable(),
   ...DetailCodeFields,
   taskId: IdSchema.nullable(),
@@ -574,7 +602,7 @@ export function tarsSnapshotForWindow<T extends { responsibilities: readonly Tar
 }
 
 export const TarsResponsibilityPatchSchema = TarsResponsibilitySchema.pick({
-  continuationFromRevision: true,
+  mergedBase: true, continuationFromRevision: true,
   state: true, detail: true, detailCode: true, detailParams: true, taskId: true, executionWorkspaceId: true, agentRunId: true,
   priority: true, reverifyAfter: true, stageAsksUser: true, stageWait: true, observedTurns: true, observedStage: true, observedResult: true, waitingTaskId: true, publication: true,
   executionPending: true, resultVerifiedRunId: true, resultUnverifiedRunId: true, unchangedRunId: true, completionConfirmedAt: true, previousRunIds: true, followedRunId: true, continuation: true, publicationHistory: true,

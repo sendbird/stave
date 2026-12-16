@@ -6,6 +6,7 @@ import { stageTarsPrCiFix } from "./ask-tars";
 import { tarsCiPullRequest } from "@/lib/tars/pr-ci";
 import { tarsReplyLacksNextStep } from "@/lib/tars/reply-next-step";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/sonner";
 import { isTarsBatchAction } from "@/lib/tars/batch";
 import { TarsBatchProposal, TarsBatchRecordEntry, useTarsBatchRecords } from "./TarsBatchCard";
 import { tarsWorkspaceRecordId } from "@/lib/tars/workspace-action";
@@ -13,8 +14,10 @@ import { tarsFollowUpNotice } from "@/lib/tars/events";
 import { TarsWorkSelection } from "./TarsWorkSelection";
 import { tarsRecordStyles as recordStyles } from "./tars-record.styles";
 import { tarsSelectionStyles as selectionStyles } from "./tars-selection.styles";
+import { changedReviewNotes, type TarsReviewNote } from "@/lib/tars/review-notes";
+import { useTarsSnapshotStore } from "@/store/tars-snapshot-store";
 import { setTarsDraftTarget } from "@/store/tars-draft-store";
-import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
+import { useEffect, useLayoutEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { Clock, FileDiff, MessageCircleQuestion, RefreshCw } from "lucide-react";
 import { useTarsAttachments, useTarsAttachmentRunKeys, attachmentName } from "./use-tars-attachments";
 import { useTranslation } from "@/i18n";
@@ -37,6 +40,8 @@ import {
 } from "@/lib/tars/decisions";
 import { TARS_MESSAGE_MAX_CHARS, type TarsResponsibility } from "@/lib/tars/types";
 import type { TarsConversationState } from "./use-tars-conversation";
+import { describeTarsQueueWait } from "@/lib/tars/detail";
+import { tarsSideViewStyles } from "./tars-side-view.styles";
 import { tarsStyles as styles } from "./tars.styles";
 import { tarsTrayStyles as trayStyles } from "./tars-tray.styles";
 import { selectTarsActivityNotices, type TarsFlow } from "@/lib/tars/flow-model";
@@ -48,7 +53,7 @@ import { describeTarsDecisionSubject, TarsDecisionCard, type TarsDecisionCardCon
 import { tarsDockStyles as dockStyles } from "./tars-decision-dock.styles";
 import { TarsAllowRuleError, TarsAllowRuleRecord, useTarsAllowRecords } from "./TarsAllowRules";
 import { TarsDecisionDock, TarsWaitingRecord, type TarsDecisionDockController, type TarsDockItem } from "./TarsDecisionDock";
-import { TarsAgentRequestCard } from "./TarsAgentRequestCard";
+import { TarsAgentRequestCard, tarsRequestSource } from "./TarsAgentRequestCard";
 import { useTarsAgentRequests } from "./use-tars-agent-requests";
 import { orderTarsDock } from "@/lib/tars/agent-requests";
 import { TarsPublishCard } from "./TarsPublishCard";
@@ -59,10 +64,10 @@ import { TarsReceiptRow } from "./TarsReceiptRow";
 import type { TarsPublishContext } from "./use-tars-publish";
 import type { TarsBridgeApi } from "@/lib/tars/types";
 import {
-  appendTarsDraft, beginTarsDraftSend, flushTarsDraft, hydrateTarsDraft, setTarsDraftText, setTarsDraftWorkingChanges, settleTarsDraftSend, useTarsDraftStore,
+  appendTarsDraft, beginTarsDraftSend, restoreFailedTarsMessage, flushTarsDraft, hydrateTarsDraft, setTarsDraftText, setTarsDraftWorkingChanges, settleTarsDraftSend, useTarsDraftStore,
 } from "@/store/tars-draft-store";
 import {
-  cancelTarsIntake, chooseTarsIntakeTargetAgain, clearTarsIntakeSource, keepTarsIntakeTarget, tarsIntakeHoldsSend, tarsIntakeStatus,
+  cancelTarsIntake, chooseTarsIntakeTargetAgain, keepTarsIntakeTarget, tarsIntakeHoldsSend, tarsIntakeStatus,
 } from "@/store/tars-intake";
 import { TarsIntakeSourceHeader } from "./TarsIntakeSource";
 import {
@@ -100,9 +105,10 @@ export interface TarsConversationController {
   /** Adds text to the draft (after what is there) and focuses the composer; nothing is sent. */
   insert: (text: string) => void;
   selectWork: (responsibilityId: string) => void;
+  draftCheck: (responsibilityId: string, messageId: string) => "missing" | "busy" | "draft" | null;
   /** Shows the work's waiting decision card above the composer and moves focus to it; the composer takes focus when none waits. */
   showDecision: (responsibilityId: string) => void;
-  showDecisionById: (decisionId: string) => void;
+  showDecisionById: (decisionId: string) => "busy" | "missing" | null;
   answer: TarsDecisionAnswerHandler;
   focusComposer: () => void;
 }
@@ -140,12 +146,13 @@ function TarsPublishProposal({ view, publish, titleOf, matchedRules }: { view: T
     onPublish={view.checked ? (words, source) => publish.onPublish({ id: view.requestId, responsibilityId: row.id, expectedRevision: view.expectedRevision }, words, source) : undefined} />;
 }
 
-export function TarsConversationMessage({ message, receipts, name, busy, onCancel, onResend, titleOf, agentNameOf, flows, decisions, onAnswer, answerErrors, context, publish, clear, onOpenWaiting, onCiFixDraft, records }: {
+export function TarsConversationMessage({ message, receipts, name, busy, onCancel, onResend, onRecheck, titleOf, agentNameOf, flows, decisions, onAnswer, answerErrors, context, publish, clear, onOpenWaiting, onCiFixDraft, recordsByRequest }: {
   onCiFixDraft?: (url: string) => void;
-  records?: readonly TarsActionRecord[];
+  recordsByRequest?: ReadonlyMap<string, TarsActionRecord>;
   message: TarsMessageView; receipts: TarsActionReceipt[]; name: string; busy: boolean; onCancel: () => void;
   /** Puts a failed message's words back in the message box; absent, its failure offers no action. */
-  onResend?: () => void;
+  onResend?: () => boolean | void;
+  onRecheck?: () => void;
   titleOf?: (responsibilityId: string) => string | undefined;
   /** The display name of a delegate action's agent. */
   agentNameOf?: (agentId: string) => string | undefined;
@@ -170,6 +177,8 @@ export function TarsConversationMessage({ message, receipts, name, busy, onCance
   const clearViews = new Map((clear?.available ? clear.proposals : []).filter((view) => view.messageId === message.id).map((view) => [view.actionIndex, view]));
   // An applied delegation reads as its flow block, and a decision as its card, so their receipt lines would only repeat them.
   const flowed = receipts.map((receipt) => ({ receipt, flow: flows?.flowFor(receipt) ?? null, card: receipt.action.kind === "workspace" && receipt.status === "applied" ? null : cards.get(receipt.actionIndex) ?? null }));
+  const delegated = flowed.filter(({ receipt, flow, card }) =>
+    receipt.action.kind === "delegate" && (flow || card?.state === "waiting"));
   const lines = flowed.filter((entry) => !entry.flow && !entry.card && !publishViews.has(entry.receipt.actionIndex) && !clearViews.has(entry.receipt.actionIndex))
     .map((entry) => entry.receipt).filter(receipt => !isTarsBatchAction(receipt.action) || receipt.status === "rejected");
   const origin = message.origin;
@@ -192,7 +201,7 @@ export function TarsConversationMessage({ message, receipts, name, busy, onCance
     message.reply !== null ? <Message key="reply" from="assistant" aria-label={t("shell:tars.conversation.replyFrom", { name })} data-tars-reply=""><MessageContent>
       {/* A wide table may claim the transcript's wide measure; prose, code and cards keep the reading column. */}
       <TranscriptWideScope enabled><MessageResponse fileLinkContext="none" lineBreaks="paragraph">{message.reply}</MessageResponse></TranscriptWideScope></MessageContent></Message>
-      : message.state === "failed" ? <TarsMessageFailure key="failure" message={message} onResend={userWords && onResend ? onResend : undefined} />
+      : message.state === "failed" ? <TarsMessageFailure key="failure" message={message} onRecheck={onRecheck} onResend={userWords && onResend ? onResend : undefined} />
         : message.state !== "answered" && !superseded ? <TarsMessageStatus key="status" state={message.state} busy={busy} onCancel={onCancel} inspection={message.inspection} /> : null,
     ci && onCiFixDraft ? <div key="ciFix"><Button type="button" size="sm" variant="secondary"
       data-testid="tars-ci-fix-draft" onClick={() => onCiFixDraft(ci.url)}>{t("sourceControl:tarsCI.fixAction")}</Button></div> : null,
@@ -213,7 +222,7 @@ export function TarsConversationMessage({ message, receipts, name, busy, onCance
     message.decision?.dropped?.length ? <TarsRecordList key="dropped"><TarsRecordRow state="skipped"
       subject={t("shell:tars.conversation.droppedActions", { count: message.decision.dropped.length })} data-tars-dropped-actions={message.decision.dropped.length} /></TarsRecordList> : null,
     lines.length ? <TarsRecordList key="lines" aria-label={t("shell:tars.conversation.actions")}>
-      {lines.map((receipt) => <TarsReceiptRow key={receipt.actionIndex} receipt={receipt} titleOf={titleOf} agentNameOf={agentNameOf} record={records?.find(record => record.requestId === tarsWorkspaceRecordId(receipt.messageId, receipt.actionIndex))} workspaceNameOf={context?.workspaceNameOf} />)}
+      {lines.map((receipt) => <TarsReceiptRow key={receipt.actionIndex} receipt={receipt} titleOf={titleOf} agentNameOf={agentNameOf} record={recordsByRequest?.get(tarsWorkspaceRecordId(receipt.messageId, receipt.actionIndex))} workspaceNameOf={context?.workspaceNameOf} />)}
     </TarsRecordList> : null,
     ...flowed.map(({ receipt, card }) => card
       ? card.state === "waiting" && onOpenWaiting ? <TarsWaitingRecord key={`decision:${receipt.actionIndex}`} id={card.id} subject={describeTarsDecisionSubject(card, titleOf)} onOpen={() => onOpenWaiting(card.id)} />
@@ -225,6 +234,26 @@ export function TarsConversationMessage({ message, receipts, name, busy, onCance
       matchedRules={receipts.find((receipt) => receipt.actionIndex === view.actionIndex)?.matchedRules} />) : []),
     ...receipts.filter(receipt => isTarsBatchAction(receipt.action) && receipt.status !== "rejected").map(receipt => isTarsBatchAction(receipt.action) ? <TarsBatchProposal key={`batch:${receipt.actionIndex}`} action={receipt.action} receipt={receipt} /> : null),
     ...(clear ? [...clearViews.values()].map((view) => <TarsClearProposal key={`clear:${view.actionIndex}`} view={view} clear={clear} />) : []),
+    delegated.length > 1 ? <details key="workGroup" data-tars-work-group="">
+      <summary className={sx(tarsSideViewStyles.compareTrigger)}>{t("shell:tars.tray.runGroup")}</summary>
+      <TarsRecordList aria-label={t("shell:tars.tray.runGroup")}>
+        {delegated.map(({ receipt, card, flow }) => {
+          const action = receipt.action;
+          if (action.kind !== "delegate") return null;
+          const row = flow && context?.rowOf?.(flow.responsibilityId);
+          const workspace = context?.workspaceNameOf?.(action.workspaceId) ?? action.workspaceId;
+          const wait = row?.state === "queued" ? describeTarsQueueWait(row) : null;
+          return <TarsRecordRow key={receipt.actionIndex} state={flow ? "info" : "pending"}
+            lead={flow ? flow.state ? t(`shell:tars.states.${flow.state}`) : t("shell:tars.flow.notFinished") : t("shell:tars.tray.confirmFirst")}
+            subject={flow?.title ?? action.title} detail={wait ? t("shell:tars.tray.waitIn", { workspace, wait }) : workspace}
+            actions={flow && flows?.onOpenSide ? <Button size="xs" variant="ghost"
+              onClick={() => flows.onOpenSide?.({ responsibilityId: flow.responsibilityId, kind: flow.progress ? "timeline" : "brief" })}>
+              {t(flow.progress ? "shell:tars.tray.monitor.timeline" : "shell:tars.tray.monitor.brief")}
+            </Button> : card && onOpenWaiting ? <Button size="xs" variant="ghost"
+              onClick={() => onOpenWaiting(card.id)}>{t("shell:tars.dock.review")}</Button> : null} />;
+        })}
+      </TarsRecordList>
+    </details> : null,
     ...flowed.map(({ receipt, flow }) => flow
       ? <TarsFlowBlock key={`flow:${receipt.actionIndex}`} flow={flow} agentNameOf={agentNameOf} onShowInBridge={flows?.onShowInBridge} onOpenSide={flows?.onOpenSide} /> : null),
   ];
@@ -275,10 +304,23 @@ function TarsWorkingChangesToggle({ pressed, disabled, onPressedChange }: { pres
   </>;
 }
 
-export function TarsConversation({ state, name, initialSettings, titleOf, rowOf, workspaceNameOf, onOpenTask, agentNameOf, flows, floor, responsibilities, onAnswer, onDismissDecision, sidePanel, controller, publish, onOpenPublish, composerStatus, draftBridge, draftProfileId, requestBridge, clear, suggestions }: {
+function byMessage<T extends { messageId: string | null }>(items?: readonly T[]) {
+  const groups = new Map<string, T[]>();
+  for (const item of items ?? []) {
+    if (item.messageId === null) continue;
+    const group = groups.get(item.messageId);
+    if (group) group.push(item);
+    else groups.set(item.messageId, [item]);
+  }
+  return groups;
+}
+
+export function TarsConversation({ reviewBundle, clearReview, state, name, initialSettings, titleOf, rowOf, workspaceNameOf, onOpenTask, agentNameOf, flows, floor, responsibilities, onAnswer, onDismissDecision, sidePanel, controller, publish, onOpenPublish, notices, composerStatus, draftBridge, draftProfileId, requestBridge, clear, suggestions }: {
   state: TarsConversationState; name: string; initialSettings: TarsConversationSettings; titleOf?: (responsibilityId: string) => string | undefined;
   rowOf?: TarsDecisionCardProps["rowOf"];
   workspaceNameOf?: TarsDecisionCardProps["workspaceNameOf"];
+  reviewBundle?: { work: string; run: string; notes: readonly TarsReviewNote[]; text: string };
+  clearReview?: (sent: boolean) => void;
   onOpenTask?: TarsDecisionCardProps["onOpenTask"];
   agentNameOf?: (agentId: string) => string | undefined;
   flows?: TarsFlowContext;
@@ -296,6 +338,7 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
   /** Publish cards: word proposals in place, records of cards the user opened, and the card open now at the end. */
   publish?: TarsPublishContext;
   onOpenPublish?: (row: TarsResponsibility) => void;
+  notices?: ReactNode;
   /** The work running now, in the composer band above the message field; absent while nothing runs. */
   composerStatus?: ReactNode;
   /** Where the draft is saved across restarts; absent, it lasts for this window. */
@@ -334,24 +377,31 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
   // Per message and off by default: the next send carries it, then it resets.
   const includeWorkingChanges = useTarsDraftStore((draft) => draft.includeWorkingChanges);
   const draftReady = useTarsDraftStore((draft) => draft.ready);
-  useEffect(() => {
+  useLayoutEffect(() => {
     void hydrateTarsDraft(draftBridge, draftProfileId);
     return () => { void flushTarsDraft(); };
   }, [draftBridge, draftProfileId]);
   const [answerErrors, setAnswerErrors] = useState<ReadonlyMap<string, string>>(new Map());
-  // The conversation's error came from a send: its notice says the words were not sent and Retry sends them again.
-  const [sendFailed, setSendFailed] = useState(false);
-  useEffect(() => { if (!state.error) setSendFailed(false); }, [state.error]);
+  // A retry belongs only to the exact draft that failed, including its target and files.
+  const requestId = useTarsDraftStore(draft => draft.requestId);
+  const failedRequest = state.failedRequest;
+  const sendFailed = Boolean(failedRequest && requestId === failedRequest);
   const textScale = useTarsTextScale();
   const [answering, setAnswering] = useState(false);
   const composerRef = useRef<HTMLDivElement>(null);
   const dockRef = useRef<TarsDecisionDockController>(null);
-  const openWaiting = (id: string) => dockRef.current?.show(id);
+  const openWaiting = (id: string) => dockRef.current?.show(id) ?? false;
   const composerErrorId = useId();
   const settings = state.conversation?.settings ?? initialSettings;
   const decisions = useMemo(() => state.conversation ? projectTarsDecisions({ messages: state.conversation.messages, receipts: state.conversation.receipts,
     records: state.conversation.records, answers: state.conversation.answers ?? [], activity: state.conversation.activity,
     responsibilities: responsibilities ?? null }) : [], [responsibilities, state.conversation]);
+  // Index once per snapshot. Typing must not scan the entire ledger for each message.
+  const receiptsByMessage = useMemo(() => byMessage(state.conversation?.receipts), [state.conversation?.receipts]);
+  const decisionsByMessage = useMemo(() => byMessage(decisions), [decisions]);
+  const publishByMessage = useMemo(() => byMessage(publish?.proposals), [publish?.proposals]);
+  const clearByMessage = useMemo(() => byMessage(clear?.proposals), [clear?.proposals]);
+  const recordsByRequest = useMemo(() => new Map(state.conversation?.records.map(record => [record.requestId, record])), [state.conversation?.records]);
   const decisionIds = useMemo(() => new Set(decisions.map((view) => view.id)), [decisions]);
   // What the agents of Tars-owned work ask the user; an answer's record is read into the conversation once the host settled it.
   const requests = useTarsAgentRequests({ responsibilities, decisions, bridge: requestBridge, onSettled: () => { void state.refresh(); } });
@@ -383,7 +433,17 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
     + decisions.map((view) => `${view.id}:${view.state}`).join("|") + (publish?.proposals ?? []).map((view) => `${view.requestId}:${view.state}`).join("|")
     + (publish?.open ? `|open:${publish.open.id}` : "");
   const tooLong = text.length > TARS_MESSAGE_LIMIT;
-  const composerDisabled = !state.available || !state.conversation || state.busy || !draftReady || attached.reading || attachmentRunKeys === null;
+  const [reviewError, setReviewError] = useState(false);
+  const [checkingNotes, setCheckingNotes] = useState(false);
+  const currentRun = useRef(targetRow?.agentRunId);
+  useLayoutEffect(() => { currentRun.current = targetRow?.agentRunId; }, [targetRow?.agentRunId]);
+  const reviewCheck = useRef<AbortController | null>(null);
+  useEffect(() => () => reviewCheck.current?.abort(), []);
+  useEffect(() => {
+    if (draftReady && reviewBundle && !text.trim()) { clearReview?.(false); setReviewError(false); }
+  }, [draftReady, reviewBundle, text, clearReview]);
+  const readFailed = useTarsSnapshotStore(store => store.readFailed);
+  const composerDisabled = checkingNotes || !state.available || !state.conversation || state.busy || !draftReady || attached.reading || attachmentRunKeys === null;
   const focusComposer = () => composerRef.current?.querySelector<HTMLElement>("[contenteditable='true'], textarea")?.focus();
   const verifyRequest = (responsibilityId: string) => t("shell:tars.decision.verifyRequest", { title: titleOf?.(responsibilityId) ?? responsibilityId });
   /**
@@ -392,6 +452,7 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
    * the user wrote is lost. Resolves whether the answer was taken.
    */
   const answer = (decision: TarsDecisionView, optionIndex: number, source: TarsAnswerSource): Promise<boolean> => {
+    if (useTarsSnapshotStore.getState().readFailed) return Promise.resolve(false);
     const option = decision.options[optionIndex];
     if (!option) return Promise.resolve(false);
     if (option.kind === "verify") {
@@ -409,7 +470,7 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
         return next;
       });
       // A recorded answer the host refused (its card shows why) was not taken either.
-      return !message && result?.answer?.status !== "rejected";
+      return !message && result?.answer?.status === "applied";
     }).finally(() => setAnswering(false));
   };
   const cardHandler = onAnswer ? answer : undefined;
@@ -438,10 +499,22 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
     appendTarsDraft(quote);
     focusComposer();
   };
+  const emptyDraft = !intake && !target && !requestId && !text && !attached.parts.length && !savedMarkdown?.length && !reviewBundle;
+  const draftCheck = (responsibilityId: string, messageId: string) => {
+    if (readFailed || rowById(responsibilityId)?.failedFollowUpId !== messageId) return "missing";
+    if (composerDisabled) return "busy";
+    if (!emptyDraft) return "draft";
+    setTarsDraftTarget({ responsibilityId });
+    setTarsDraftText(t("shell:tars.conversation.failure.checkRequest"));
+    focusComposer();
+    return null;
+  };
   useImperativeHandle(controller, () => ({
+    draftCheck,
     insert: insertDraft,
     selectWork: (responsibilityId) => { setTarsDraftTarget({ responsibilityId }); focusComposer(); },
-    showDecisionById: openWaiting,
+    showDecisionById: id => openWaiting(id) ? null
+      : state.busy || answering || requests.busy || publish?.busyId ? "busy" : "missing",
     showDecision: (responsibilityId) => {
       const waiting = decisions.find((view) => view.state === "waiting" && view.targets.some((target) => target.responsibilityId === responsibilityId))
         ?? requests.items.find((item) => item.responsibilityId === responsibilityId);
@@ -454,45 +527,84 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
     if (composerDisabled || (!submitted.trim() && !attached.parts.length) || submitted.length > TARS_MESSAGE_LIMIT) return;
     // Imported context and selected work differ, or another work is being chosen: nothing goes out until the user decides.
     if (tarsIntakeHoldsSend(intakeStatus)) return;
+    if (reviewBundle) {
+      if (reviewCheck.current) return;
+      const before = useTarsDraftStore.getState();
+      const check = new AbortController();
+      reviewCheck.current = check;
+      setCheckingNotes(true);
+      try {
+        const stale = await changedReviewNotes(reviewBundle.notes, window.api?.sourceControl?.getReviewFileDiff);
+        if (check.signal.aborted) return;
+        const current = useTarsDraftStore.getState();
+        if (before !== current || current.target?.responsibilityId !== reviewBundle.work ||
+            currentRun.current !== reviewBundle.run || stale.size) {
+          setReviewError(true);
+          return;
+        }
+        setReviewError(false);
+      } finally { reviewCheck.current = null; setCheckingNotes(false); }
+    }
     // A short answer binds to the one waiting decision; anything else is a message to Tars.
-    const bound = onAnswer && !target && !attached.parts.length ? bindTarsShortAnswer(submitted, selectAnswerableTarsDecisions(decisions)) : null;
+    const bound = onAnswer && !useTarsDraftStore.getState().requestId && !target && !attached.parts.length ? bindTarsShortAnswer(submitted, selectAnswerableTarsDecisions(decisions)) : null;
+    if ((bound || target) && useTarsSnapshotStore.getState().readFailed) {
+      toast.info(t("shell:tars.waitForWork"));
+      return;
+    }
     if (bound) {
+      // A different agent's request may be in front. Reveal the decision without moving
+      // focus: Enter on a focused card could pick the recommendation instead of the typed option.
+      if (dockRef.current?.activeId !== bound.decision.id) {
+        if (dockRef.current?.show(bound.decision.id, false)) toast.info(t("shell:tars.dock.reviewBeforeAnswer"));
+        return;
+      }
       const option = bound.decision.options[bound.optionIndex];
       // The words were only the answer, so the verification request takes their place.
       if (option?.kind === "verify") { setTarsDraftText(verifyRequest(option.responsibilityId)); focusComposer(); return; }
       // The answer clears the draft only once it was taken, and only if it still holds those words; a refused or failed answer leaves them.
-      const words = useTarsDraftStore.getState().text;
-      if (await answer(bound.decision, bound.optionIndex, "words") && useTarsDraftStore.getState().text === words) setTarsDraftText("");
+      const draft = useTarsDraftStore.getState();
+      if (await answer(bound.decision, bound.optionIndex, "words") && useTarsDraftStore.getState() === draft) setTarsDraftText("");
       return;
     }
     // An unchanged draft, choice and files retry the same request (a lost acknowledgement cannot send twice); any edit is a new message.
     const sending = await beginTarsDraftSend();
     // The request ID could not be saved with the draft, so nothing was sent: the words stay and the send shows as failed.
-    if (!sending) { setSendFailed(true); state.reportSendFailure(); return; }
+    if (!sending) { state.reportSendFailure(useTarsDraftStore.getState().requestId); return; }
     const pinned = sending.savedMarkdown?.filter((ref) =>
       sending.target?.responsibilityId === targetRow?.id && attachmentRunKeys?.has(ref.artifactId.slice(0, 16)));
     const message = await state.send({ requestId: sending.requestId, text: submitted, ...(sending.attachments.length ? { attachments: [...sending.attachments] } : {}),
       ...(pinned?.length ? { savedMarkdown: pinned } : {}), ...(sending.includeWorkingChanges ? { includeWorkingChanges: true } : {}), ...(sending.target ? { target: sending.target } : {}) }, initialSettings);
-    setSendFailed(!message);
     settleTarsDraftSend({ ...sending, outcome: !message ? "unsent" : message.state === "failed" ? "failed" : "sent" });
-    if (message && message.state !== "failed") clearTarsIntakeSource();
+    if (message && message.state !== "failed") {
+      if (reviewBundle) clearReview?.(true);
+    }
   };
-  /** A failed message's words (and its working-changes choice) back in the message box, after any draft, to edit and send as a new message. */
   const resend = (message: TarsMessageView) => {
-    if (message.text) appendTarsDraft(message.text);
-    if (message.includeWorkingChanges) setTarsDraftWorkingChanges(true);
-    setTarsDraftTarget(message.target);
+    if (composerDisabled || !restoreFailedTarsMessage(message)) return false;
     focusComposer();
+    return true;
   };
   const widthTheme = useTranscriptWidthTheme();
   const unverifiedCard = (activity: { responsibilityId: string; revision: number }) =>
     decisions.find((view) => view.id === tarsUnverifiedDecisionId(activity.responsibilityId, activity.revision));
+  const canDraftFor = ({ responsibilityId, observedRevision }: { responsibilityId: string; observedRevision: number }) =>
+    rowById(responsibilityId)?.revision === observedRevision && emptyDraft;
+  const recheck = (message: TarsMessageView) => {
+    const origin = message.origin;
+    if (message.state !== "failed" || origin?.kind !== "followUp" || composerDisabled || readFailed || !emptyDraft ||
+      rowById(origin.responsibilityId)?.failedFollowUpId !== message.id) return undefined;
+    return () => { draftCheck(origin.responsibilityId, message.id); };
+  };
   /** One timeline entry: a message's exchange or a card in the flow, or a record that joins its neighbours' list. */
   const nodeOf = (item: (typeof timeline)[number]): TarsTranscriptEntry["node"] => {
-    if (item.kind === "message") return <TarsConversationMessage key={item.id} message={item.value} records={state.conversation?.records} receipts={state.conversation!.receipts.filter((receipt) => receipt.messageId === item.value.id)} name={name} busy={state.busy || answering} onCancel={() => void state.cancel(item.value.id)}
+    if (item.kind === "message") return <TarsConversationMessage key={item.id} message={item.value} recordsByRequest={recordsByRequest}
+      receipts={receiptsByMessage.get(item.value.id) ?? []} name={name} busy={state.busy || answering} onCancel={() => void state.cancel(item.value.id)}
       onCiFixDraft={url => { if (stageTarsPrCiFix(url)) focusComposer(); }}
-      onResend={() => resend(item.value)}
-      titleOf={titleOf} agentNameOf={agentNameOf} flows={flows} decisions={decisions} onAnswer={cardHandler} answerErrors={answerErrors} context={cardContext} publish={publish} clear={clear} onOpenWaiting={openWaiting} />;
+      onResend={() => resend(item.value)} onRecheck={recheck(item.value)}
+      titleOf={titleOf} agentNameOf={agentNameOf} flows={flows} decisions={decisionsByMessage.get(item.value.id)} onAnswer={cardHandler} answerErrors={answerErrors} context={cardContext}
+      publish={publish && publishByMessage.has(item.value.id) ? { ...publish, proposals: publishByMessage.get(item.value.id)! } : undefined}
+      clear={clear && clearByMessage.has(item.value.id) ? { ...clear, proposals: clearByMessage.get(item.value.id)! } : undefined}
+      onOpenWaiting={openWaiting} />;
     if (item.kind === "allow") return { record: <TarsAllowRuleRecord key={item.id} rule={item.value.rule} /> };
     if (item.kind === "batch") return { record: <TarsBatchRecordEntry key={item.id} record={item.value.record} /> };
     if (item.kind === "clear") return { record: <TarsClearRecordLine key={item.id} record={item.value} busy={clear?.busy} error={clear?.errors.get(item.value.requestId)}
@@ -500,8 +612,16 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
     if (item.kind === "publish") return { record: <TarsPublishRecordLine key={item.id} record={item.value} row={publish?.rowOf(item.value.responsibilityId)}
       title={titleOf?.(item.value.responsibilityId)} onRetry={publish?.retryFor(item.value) ?? undefined} /> };
     if (item.kind === "record") return { record: <TarsActionRecordLine key={item.id} record={item.value} title={titleOf?.("responsibilityId" in item.value.action ? item.value.action.responsibilityId : "")} /> };
-    if (item.kind === "event") return { record: <TarsRecordRow key={item.id} state="halted" data-tars-follow-up-exhausted={item.value.responsibilityId} at={item.at}
-      subject={t(`shell:tars.followUp.${tarsFollowUpNotice({ kind: item.value.kind, status: "exhausted" as const })}`, { title: titleOf?.(item.value.responsibilityId) ?? item.value.responsibilityId })} /> };
+    if (item.kind === "event") {
+      const { responsibilityId } = item.value;
+      const canCompose = canDraftFor(item.value);
+      return { record: <TarsRecordRow key={item.id} state="halted" data-tars-follow-up-exhausted={responsibilityId} at={item.at}
+        wrapSubject subject={t(`shell:tars.followUp.${tarsFollowUpNotice({ kind: item.value.kind, status: "exhausted" as const })}`, { title: titleOf?.(responsibilityId) ?? responsibilityId })}
+        actions={canCompose ? <Button type="button" variant="secondary" size="xs" data-tars-follow-up-compose=""
+          disabled={composerDisabled || readFailed} onClick={() => { setTarsDraftTarget({ responsibilityId }); focusComposer(); }}>
+          {t("shell:tars.selection.followUp")}
+        </Button> : null} /> };
+    }
     // Stave's unverified-completion choice is a decision card where its blocked notice would be.
     const card = item.value.activity.detailCode === "unverifiedCompletion" ? unverifiedCard(item.value.activity) : undefined;
     // It pads like an exchange, so the gap above and below it is the transcript's one gap between entries.
@@ -512,26 +632,39 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
   // One sequence, oldest first: Tars's own decisions and what the agents of its work ask the user.
   const dockItems: TarsDockItem[] = orderTarsDock([
     ...decisions.filter((view) => view.state === "waiting").map((decision) => ({
-      id: decision.id, since: decision.since, node: <TarsDecisionCard decision={decision} titleOf={titleOf} {...cardContext}
-        onDismiss={() => dockRef.current?.skip()} busy={state.busy || answering} onAnswer={cardHandler} error={answerErrors.get(decision.id)} />,
+      id: decision.id, since: decision.since, label: describeTarsDecisionSubject(decision, titleOf) || name,
+      detail: decision.targets.map(target => titleOf?.(target.responsibilityId) ?? target.responsibilityId).join(" · "),
+      keywords: decision.targets.map(target => target.responsibilityId),
+      node: <TarsDecisionCard decision={decision} titleOf={titleOf} {...cardContext}
+        onDismiss={() => dockRef.current?.skip()} busy={readFailed || state.busy || answering} onAnswer={cardHandler} error={answerErrors.get(decision.id)} />,
     })),
-    ...requests.items.map((item) => ({
-      id: item.id, since: item.since, node: <TarsAgentRequestCard item={item} agentName={item.agentId ? agentNameOf?.(item.agentId) : undefined}
-        state={requests.stateOf(item.id)} busy={answering || requests.busy} onDismiss={() => dockRef.current?.skip()} onOpenTask={onOpenTask}
-        onRespond={(response, source) => void requests.respond(item, response, source)} />,
-    })),
-  ]).map(({ id, node }) => ({ id, node }));
+    ...requests.items.map((item) => {
+      const agentName = item.agentId ? agentNameOf?.(item.agentId) : undefined;
+      return {
+        id: item.id, since: item.since, defer: true,
+        label: item.request.summary.trim() || item.request.toolName || item.title,
+        detail: tarsRequestSource(item, agentName),
+        keywords: [item.responsibilityId, item.request.taskId, item.request.requestId, item.request.toolName, ...(item.request.questions ?? []).map(q => q.question)],
+        node: <TarsAgentRequestCard item={item} agentName={agentName}
+          state={requests.stateOf(item.id)} busy={readFailed || answering || requests.busy} onDismiss={() => dockRef.current?.skip()} onOpenTask={onOpenTask}
+          onRespond={(response, source) => { if (!useTarsSnapshotStore.getState().readFailed) void requests.respond(item, response, source); }} />,
+      };
+    }),
+  ]);
   if (publish) {
     for (const view of publish.proposals) {
       if (view.state !== "waiting" || publish.declined.has(view.requestId)) continue;
-      dockItems.push({ id: view.requestId, node: <TarsPublishProposal view={view} publish={publish} titleOf={titleOf}
+      dockItems.push({ id: view.requestId, label: t("shell:tars.publish.card.title"),
+        detail: titleOf?.(view.responsibilityId) ?? view.responsibilityId, keywords: [view.responsibilityId],
+        node: <TarsPublishProposal view={view} publish={publish} titleOf={titleOf}
         matchedRules={state.conversation?.receipts.find((receipt) => receipt.messageId === view.messageId && receipt.actionIndex === view.actionIndex)?.matchedRules} /> });
     }
     const open = publish.open;
     const row = open ? publish.rowOf(open.responsibilityId) : null;
     if (open && row) {
       const { preview, state: previewState } = publish.previewOf(row.id);
-      dockItems.push({ id: open.id, node: <TarsPublishCard id={open.id} row={row} preview={preview} previewState={previewState} initial={open.initial}
+      dockItems.push({ id: open.id, label: t("shell:tars.publish.card.title"), detail: row.title, keywords: [row.id],
+        node: <TarsPublishCard id={open.id} row={row} preview={preview} previewState={previewState} initial={open.initial}
         busy={publish.busyId === open.id} error={publish.errors.get(open.id)} onDecline={() => publish.onDecline(open.id)}
         onPublish={(words, source) => publish.onPublish({ id: open.id, responsibilityId: row.id, expectedRevision: null }, words, source)} /> });
     }
@@ -565,8 +698,12 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
         <TarsAllowRuleError />
         {batches.error ? <p role="alert">{t("shell:tars.batch.failed")}</p> : null}
         {/* A request that did not go through says so at the end, beside the message box that still holds the words. */}
-        {state.error ? <TarsConversationError error={state.error} send={sendFailed}
-          onRetry={() => void (sendFailed ? submit(useTarsDraftStore.getState().text) : state.refresh())} /> : null}
+        {state.error && (!failedRequest || sendFailed) ? <TarsConversationError error={state.error} send={sendFailed}
+          onRetry={() => {
+            if (!sendFailed) { void state.refresh(); return; }
+            const draft = useTarsDraftStore.getState();
+            if (draft.requestId === failedRequest) void submit(draft.text.trim());
+          }} /> : null}
         </TarsRecordOpenWorkContext>
       </ConversationContent>
       </ConversationMedia>
@@ -574,12 +711,21 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
       <ConversationScrollButton />
     </Conversation>
     {sidePanel}
+    {notices ? <div className={sx(styles.noticeAnchor)}><div className={sx(styles.notices)} data-tars-notices="">{notices}</div></div> : null}
     {/* The AUI #809 tray composer: a tinted band around the raised input; its one quiet line appears only for the over-limit error. */}
     <div ref={composerRef} className={sx(styles.composer, widthTheme, dockItems.length > 0 && dockStyles.composer, dockItems.length > 0 && Boolean(sidePanel) && dockStyles.composerWithSide)} data-tars-composer="">
       <TarsRecordOpenWorkContext value={openWork}>
         <TarsDecisionDock items={dockItems} controller={dockRef} preferredId={publish?.open?.id} busy={state.busy || answering || requests.busy || Boolean(publish?.busyId)}
           onEmptyFocus={focusSettled} onDismiss={focusComposer} />
       </TarsRecordOpenWorkContext>
+      {reviewBundle && reviewError ? <div className={sx(selectionStyles.toolbar)} role="alert">
+        <span>{t("shell:tars.tray.bundleStale")}</span>
+        {text.includes(reviewBundle.text) ? <Button size="xs" variant="secondary" onClick={() => {
+          setTarsDraftText(text.replace(reviewBundle.text, "").trim());
+          clearReview?.(false);
+          setReviewError(false);
+        }}>{t("shell:tars.tray.discardBundle")}</Button> : null}
+      </div> : null}
       <TarsIntakeSourceHeader source={intake?.source ?? null} target={target} status={intakeStatus} rowOf={rowById} disabled={composerDisabled}
         onKeep={() => { keepTarsIntakeTarget(); focusComposer(); }} onChoose={() => { chooseTarsIntakeTargetAgain(); focusComposer(); }}
         onCancel={() => { cancelTarsIntake(); focusComposer(); }} />
@@ -592,6 +738,9 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
       </div>
       <div className={sx(composerTray.tray, dockStyles.tray)}>
       {composerStatus}
+      {targetRow && attached.parts.length ? <span className={sx(selectionStyles.messageTarget)} data-tars-attachment-target="">
+        {t("shell:tars.tray.targetFiles", { title: targetRow.title, files: attached.parts.length })}
+      </span> : null}
       <input ref={attached.picker} type="file" multiple hidden aria-label={t("shell:tars.conversation.attachments.select")} onChange={(event) => { void attached.add(Array.from(event.currentTarget.files ?? [])); event.currentTarget.value = ""; }} />
       <PromptInput minimal chrome="tray" invalid={tooLong} errorMessageId={composerErrorId} value={text} onValueChange={setTarsDraftText} disabled={composerDisabled}
         selectionMentions={{ options: workMentionOptions, heading: t("shell:tars.selection.choose"), emptyText: t("shell:tars.selection.empty"), hint: t("shell:tars.selection.hint"),

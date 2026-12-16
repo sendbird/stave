@@ -1,3 +1,4 @@
+import { TarsStore } from "./tars-store";
 import { readTarsPlannerHistory } from "./tars-planner-history";
 import { tarsCiPullRequest } from "../../src/lib/tars/pr-ci";
 import { tarsWorkspaceRecordId } from "../../src/lib/tars/workspace-action";
@@ -28,7 +29,7 @@ import { readLatestTarsControls, readMovedOnTarsMessages, readSettledTarsTargets
 import { dropRetiredTarsScheduleActions } from "./retired-tars-schedule-actions";
 import { TARS_DEFAULT_PROFILE_ID } from "../../src/lib/tars/profile-id";
 import { tarsProfileSettings } from "../../src/lib/tars/profiles";
-import { parseTarsDecisionId } from "../../src/lib/tars/decisions";
+import { parseTarsDecisionId, tarsMessageTargets } from "../../src/lib/tars/decisions";
 import { ensureTarsProfileColumn, tarsProfileIdSql, TarsProfileStore } from "./tars-profile-store";
 
 // temporary-migration: bridge-names
@@ -77,7 +78,7 @@ export function isTarsStorageBusy(error: unknown): boolean {
 export class TarsConversationStore {
   private readonly db: ConversationDatabase;
   private readonly changes = new TarsChangeSignal();
-  constructor(database: unknown) {
+  constructor(database: unknown, private work?: TarsStore) {
     this.db = database as ConversationDatabase;
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS tars_conversation_settings (
@@ -100,6 +101,9 @@ export class TarsConversationStore {
         created_at TEXT NOT NULL, body_json TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_tars_action_records_created ON tars_action_records(created_at, request_id);
+      CREATE INDEX IF NOT EXISTS idx_tars_pending_controls ON tars_action_records(created_at)
+        WHERE json_extract(body_json, '$.status') = 'pending' AND json_extract(body_json, '$.action.kind') = 'control'
+        AND json_extract(body_json, '$.source') != 'automatic';
       CREATE TABLE IF NOT EXISTS tars_decision_answers (
         decision_id TEXT PRIMARY KEY, revision INTEGER NOT NULL CHECK (revision > 0), status TEXT NOT NULL,
         created_at TEXT NOT NULL, body_json TEXT NOT NULL
@@ -523,6 +527,13 @@ export class TarsConversationStore {
       const result = this.db.prepare("UPDATE tars_messages SET revision = ?, state = ?, body_json = ? WHERE id = ? AND revision = ?")
         .run(next.revision, next.state, JSON.stringify(next), id, expectedRevision);
       if (Number(result.changes ?? 0) !== 1) throw new Error("The message changed. Refresh before trying again.");
+      if (next.state === "failed" && next.origin?.kind === "followUp") {
+        (this.work ??= new TarsStore(this.db)).failFollowUp(next.origin.eventKey, id, now);
+        this.changes.emit("snapshot");
+      } else if (next.state === "answered" && !next.origin) {
+        const ids = next.target ? [next.target.responsibilityId] : tarsMessageTargets(next);
+        if (ids.length && (this.work ??= new TarsStore(this.db)).events.acknowledgeFailures(ids, next.id)) this.changes.emit("snapshot");
+      }
       this.changes.emit("conversation");
       return next;
     });
@@ -831,8 +842,16 @@ export class TarsConversationStore {
   }
 
   /** Automatic controls recover through their message receipt, which rechecks the current autonomy fence. */
-  listPendingControls(): TarsActionRecord[] {
-    return this.db.prepare("SELECT body_json FROM tars_action_records WHERE json_extract(body_json, '$.status') = 'pending' AND json_extract(body_json, '$.action.kind') = 'control' AND json_extract(body_json, '$.source') != 'automatic' ORDER BY created_at, rowid LIMIT 32").all().map((row) => this.readRecord(row)!);
+  pendingControlHeads(): Map<string, string> {
+    // Keep every affected work fenced, even when only one batch of full
+    // records will be loaded. Same-work controls retain their insertion order.
+    const rows = this.db.prepare(`SELECT request_id, json_extract(body_json, '$.action.responsibilityId') AS work
+      FROM tars_action_records WHERE json_extract(body_json, '$.status') = 'pending'
+      AND json_extract(body_json, '$.action.kind') = 'control' AND json_extract(body_json, '$.source') != 'automatic'
+      ORDER BY created_at, rowid`).all() as Array<{ request_id: string; work: string }>;
+    const heads = new Map<string, string>();
+    for (const row of rows) if (!heads.has(row.work)) heads.set(row.work, row.request_id);
+    return heads;
   }
   hasPendingControlForTask(taskId: string): boolean {
     return Boolean(this.db.prepare("SELECT 1 FROM tars_action_records a JOIN tars_responsibilities r ON r.id = json_extract(a.body_json, '$.action.responsibilityId') WHERE json_extract(a.body_json, '$.status') = 'pending' AND json_extract(a.body_json, '$.action.kind') = 'control' AND json_extract(r.body_json, '$.taskId') = ? LIMIT 1").get(taskId));

@@ -9,6 +9,7 @@ import { describeTarsResponsibilityDetail, describeTarsResponsibilityDiagnostic 
 import { selectTarsActivityNotices, tarsRunOf, type TarsActivityNotice } from "@/lib/tars/flow-model";
 import { isTarsPublicationUnfinished } from "@/lib/tars/publication";
 import { isTarsPublishable } from "@/lib/tars/publish-model";
+import { tarsCompletionLabel } from "@/lib/tars/report-model";
 import { projectTarsResult, tarsResultOutcome, type TarsResultModel, type TarsResultOutcome } from "@/lib/tars/result-model";
 import type { TarsSideViewTarget } from "@/lib/tars/side-view";
 import type { TarsActivity, TarsResponsibility } from "@/lib/tars/types";
@@ -102,6 +103,8 @@ export function TarsResultCard({ notice, result }: { notice: TarsActivityNotice;
   const { model, row, actions, agentName } = result;
   const { activity } = notice;
   const stopped = model.outcome !== "completed";
+  const completion = stopped ? null : tarsCompletionLabel(row);
+  const manual = completion === "accepted" || completion === "byUser" || completion === "laterRun";
   const reason = stopped ? describeTarsResponsibilityDetail(activity) : null;
   const diagnostic = stopped ? describeTarsResponsibilityDiagnostic(activity) : null;
   const meta = [agentName, model.durationMs === null ? null : formatDuration(model.durationMs)].filter(Boolean).join(" · ");
@@ -126,8 +129,8 @@ export function TarsResultCard({ notice, result }: { notice: TarsActivityNotice;
   ] : [];
   const facts = model.changes || review || publishes;
   const body = reason || diagnostic || model.criteria.length || model.summary || facts || views.length || stopped;
-  return <TarsRecordRow state={ROW_STATE[model.outcome]} at={activity.createdAt} data-tars-activity={notice.kind} data-tars-result={model.outcome}
-    lead={model.outcome === "failed" ? t("shell:tars.result.outcome.failed") : t(`shell:tars.states.${notice.kind}`)}
+  return <TarsRecordRow state={manual ? "info" : ROW_STATE[model.outcome]} at={activity.createdAt} data-tars-activity={notice.kind} data-tars-result={model.outcome}
+    lead={manual ? t(`shell:tars.side.report.outcome.${completion}`) : model.outcome === "failed" ? t("shell:tars.result.outcome.failed") : t(`shell:tars.states.${notice.kind}`)}
     values={<>
       <TarsWorkChip title={activity.title} responsibilityId={activity.responsibilityId} />
       {meta ? <span className={sx(styles.meta)} data-tars-result-meta="">{meta}</span> : null}

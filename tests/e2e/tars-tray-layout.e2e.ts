@@ -20,6 +20,7 @@ async function checkCards(page: Page) {
   const wellPad = await tokenPx(page, "--aui-space-12");
   const cardGap = await tokenPx(page, "--aui-space-12");
   const secondaryHeight = await tokenPx(page, "--aui-control-height-xs");
+  const meterGap = await tokenPx(page, "--aui-space-8");
   const cards = page.locator("[data-tars-card]");
   let wells = 0;
   for (const card of await cards.all()) {
@@ -50,7 +51,13 @@ async function checkCards(page: Page) {
       const branch = node.querySelector("[data-tars-branch]");
       const facts = node.querySelector("[data-tars-facts]");
       const views = node.querySelector("[data-tars-monitor-views]");
+      const meter = node.querySelector("[data-tars-stage-meter]");
       return {
+        parts: [...(meter?.children ?? [])].map(part => {
+          const { left, right, top, bottom } = box(part);
+          return { left, right, center: (top + bottom) / 2 };
+        }),
+        attentionFirst: !list || list === node.querySelector("[data-tars-card-detail]")?.firstElementChild,
         cardGap: parseFloat(getComputedStyle(node.closest('ul')!).rowGap),
         titleRight: box(title).right, chevronLeft: box(chevron).left, chevronRight: box(chevron).right,
         cardRight: box(node).right - Number.parseFloat(getComputedStyle(node).paddingRight),
@@ -66,6 +73,14 @@ async function checkCards(page: Page) {
     // The title wraps beside its chevron, which keeps to the card's end.
     expect(geometry.titleRight).toBeLessThanOrEqual(geometry.chevronLeft + 0.5);
     expect(geometry.chevronRight).toBeLessThanOrEqual(geometry.cardRight + 0.5);
+    expect(geometry.attentionFirst).toBe(true);
+    // Count, strip and optional clock share a centerline within subpixel rounding.
+    for (const [index, part] of geometry.parts.entries()) {
+      expect(part.right).toBeGreaterThan(part.left);
+      expect(part.right).toBeLessThanOrEqual(geometry.cardRight + 0.5);
+      expect(Math.abs(part.center - geometry.parts[0]!.center)).toBeLessThanOrEqual(0.5);
+      if (index) expect(Math.abs(part.left - geometry.parts[index - 1]!.right - meterGap)).toBeLessThanOrEqual(0.5);
+    }
     if (geometry.branch) {
       expect(geometry.branch.mono).toBe(true);
       expect(geometry.branch.size).toBeLessThanOrEqual(geometry.branch.factsSize + 0.01);
@@ -120,7 +135,7 @@ for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) for (con
       id: node.getAttribute("data-tars-card"), waiting: node.getAttribute("data-tars-next-actor") === "you",
       shortcuts: [...node.querySelectorAll<HTMLElement>("[data-tars-shortcut]")].map((shortcut) => ({ height: shortcut.offsetHeight, label: (shortcut.textContent ?? "").trim(), icon: shortcut.querySelectorAll("svg").length })),
       primaries: [...node.querySelectorAll<HTMLElement>("[data-tars-card-primary]")].map((primary) => primary.offsetHeight),
-      others: [...node.querySelectorAll<HTMLElement>("[data-tars-card-actions] button")].map((button) => ({ height: button.offsetHeight, confirm: button.getAttribute("data-tars-action") === "confirm",
+      others: [...node.querySelectorAll<HTMLElement>("[data-tars-more-actions]")].map((button) => ({ height: button.offsetHeight, confirm: button.getAttribute("data-tars-action") === "confirm",
         name: button.getAttribute("aria-label") ?? button.textContent ?? "" })),
     })));
     expect(cards.length).toBeGreaterThan(4);
@@ -145,6 +160,7 @@ for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) for (con
     expect(await count.evaluate((node) => node.textContent!.length > node.getAttribute("data-tars-monitor-count")!.length)).toBe(true);
     // Hovering the menu trigger names it.
     const more = page.locator("[data-tars-more-actions]").first();
+    await expect(more).toHaveText(lang === "ko" ? "관리" : "Manage");
     await more.scrollIntoViewIfNeeded();
     await more.hover();
     await expect(page.getByRole("tooltip")).toBeVisible();
@@ -288,6 +304,101 @@ for (const lang of ["en", "ko"]) for (const theme of ["light", "dark"]) for (con
   });
 }
 
+for (const [width, lang, theme] of [[1440, "en", "light"], [390, "ko", "dark"]] as const) {
+  test(`work search reaches unloaded history and protects global controls at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/?stavePreview=tars&tray=true&history=true&queue=true&batch=true&lang=${lang}&theme=${theme}`);
+    await expect(page.locator("[data-tars-tray-indicator]")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    if (width < 1088) await page.locator("[data-tars-tray-indicator]").click();
+    const tray = page.locator("[data-tars-tray]");
+    const search = tray.getByRole("textbox");
+    const done = tray.locator('[data-tars-lane="done"]');
+    await expect(done).toHaveCount(12);
+    await expect(tray.locator('[data-tars-lane-count="101"]')).toBeVisible();
+    await tray.locator("[data-tars-show-more]").click();
+    await expect(done).toHaveCount(24);
+    for (const term of ["Update guide 99", "BLUE", "feat/guide-99", "task-history-99"]) {
+      await search.fill(term);
+      await expect(done).toHaveCount(1);
+      await expect(tray.locator('[data-tars-card="history-99"]')).toBeVisible();
+      await expect(tray.locator("[data-tars-cleanup-open], [data-tars-lane-clear]")).toHaveCount(0);
+    }
+    await search.fill("queue-search");
+    await expect(tray.locator("[data-tars-queue-grip]")).toHaveCount(0);
+    await search.fill("missing-history-item");
+    await expect(tray.getByRole("status")).toBeVisible();
+    await search.press("Escape");
+    await expect(search).toBeFocused();
+    await expect(done).toHaveCount(24);
+    await expect(tray.locator("[data-tars-cleanup-open]")).toBeVisible();
+    await expect(tray.locator("[data-tars-queue-grip]")).toHaveCount(3);
+  });
+}
+
+for (const [width, lang, theme, density] of [[360, "en", "light", "regular"], [390, "ko", "dark", "compact"],
+  [1440, "en", "dark", "compact"], [1440, "ko", "light", "regular"]] as const) {
+  test(`Work filters stay visible and request sources match the card at ${width}px ${lang}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/?stavePreview=tars&tray=true&history=true&queue=true&requests=queue&lang=${lang}&theme=${theme}&density=${density}`);
+    if (width < 1088) await page.locator("[data-tars-tray-indicator]").click();
+    const filters = page.locator("[data-tars-filters]");
+    const list = page.locator("[data-tars-tray-list]");
+    const agent = lang === "ko" ? "디버거" : "Debugger";
+    const billing = list.locator('[data-tars-card="requests-billing"]');
+    await expect(billing.locator("[data-tars-requester]")).toHaveText(agent);
+    await expect(list.locator('[data-tars-card="requests-migration"] [data-tars-requester]')).toHaveText(lang === "ko" ? "보조 작업" : "Helper task");
+    await page.evaluate(() => document.fonts.ready);
+    await filters.evaluate(async node => {
+      const animations = node.closest("[role=dialog]")?.getAnimations() ?? [];
+      await Promise.all(animations.map(animation => animation.finished));
+    });
+    const before = await filters.boundingBox();
+    const offsets = await billing.evaluate(node => {
+      const title = node.querySelector("[data-tars-card-title] span")!;
+      const first = title.getBoundingClientRect().top + parseFloat(getComputedStyle(title).lineHeight) / 2;
+      return [...node.querySelectorAll("[data-tars-more-actions], [data-tars-card-details]")].map(button => {
+        const rect = button.getBoundingClientRect();
+        return Math.abs(first - rect.top - rect.height / 2);
+      });
+    });
+    expect(offsets).toHaveLength(2);
+    expect(Math.max(...offsets)).toBeLessThanOrEqual(1);
+    expect(await list.evaluate(node => { node.scrollTop = node.scrollHeight; return node.scrollTop; })).toBeGreaterThan(0);
+    expect(await filters.boundingBox()).toEqual(before);
+    await expect(filters).toBeInViewport({ ratio: 1 });
+    expect(await filters.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    const select = (name: string) => filters.getByRole("button", { name, exact: true });
+    await select(lang === "ko" ? "진행 중" : "In progress").click();
+    await expect(list.locator("[data-tars-tray-lane]")).toHaveCount(1);
+    await expect(list.locator('[data-tars-next="queueTurn"] [data-tars-card-next]').first()).toContainText(lang === "ko" ? "3개 중 1번째" : "1 of 3");
+    expect(await list.evaluate(node => node.scrollTop)).toBe(0);
+    await select(lang === "ko" ? "확인 필요" : "Needs you").click();
+    await filters.getByRole("textbox").fill(`${agent} billing`);
+    await expect(list.locator("[data-tars-card]")).toHaveCount(1);
+    await expect(billing).toBeVisible();
+    await filters.getByRole("textbox").press("Escape");
+    await expect(list.locator("[data-tars-card]")).toHaveCount(3);
+    await select(lang === "ko" ? "전체" : "All").click();
+    await expect(list.locator("[data-tars-tray-lane]")).toHaveCount(3);
+  });
+}
+
+test("the running shortcut clears a Work search that hides its target", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?stavePreview=tars&tray=true&history=true&lang=ko&theme=dark");
+  const search = page.locator("[data-tars-tray]").getByRole("textbox");
+  const title = page.locator('[data-tars-card="billing"] [data-tars-card-title]');
+  await expect(title).toBeVisible();
+  await page.locator("[data-tars-filters]").getByRole("button", { name: "끝난 일" }).click();
+  await search.fill("guide-99");
+  await expect(title).toBeHidden();
+  await page.locator("[data-tars-running-status]").press("Enter");
+  await expect(search).toHaveValue("");
+  await expect(page.locator("[data-tars-filters]").getByRole("button", { name: "전체" })).toHaveAttribute("aria-pressed", "true");
+  await expect(title).toBeFocused();
+});
+
 test("project grouping keeps global queue moves, output ownership and clearing through filtering", async ({ page }) => {
   await openTray(page, { fixture: "tray", lang: "en", theme: "light", width: 1440 });
   // Mount the real tray with controlled snapshots to exercise ownership and refresh boundaries without a provider.
@@ -401,5 +512,79 @@ for (const theme of ["light", "dark"]) for (const lang of ["en", "ko"]) for (con
       expect(boxes.overflow).toBeLessThanOrEqual(1);
       await expect(page.locator('[data-tars-card="release"] [data-tars-model-selection]')).toHaveCount(0);
     }
+  });
+}
+
+for (const [width, lang] of [[390, "ko"], [1440, "en"]] as const) {
+  test(`Work request picker scopes selection and keeps controls aligned at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto(`/?stavePreview=tars&tray=true&requests=queue&lang=${lang}&theme=${lang === "ko" ? "dark" : "light"}&density=${lang === "ko" ? "compact" : "regular"}`);
+    const indicator = page.locator("[data-tars-tray-indicator]");
+    if (width < 1088) await indicator.click();
+    const filters = page.locator("[data-tars-filters] input");
+    await filters.fill(lang === "ko" ? "billing 디버거" : "billing debugger");
+    const trigger = page.locator('[data-tars-work-requests="requests-billing"]');
+    await expect(trigger).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const offset = await trigger.evaluate(button => {
+      const box = button.getBoundingClientRect();
+      const icon = button.querySelector("svg")!.getBoundingClientRect();
+      return Math.abs(box.top + box.height / 2 - icon.top - icon.height / 2);
+    });
+    expect(offset).toBeLessThanOrEqual(1);
+    await trigger.click();
+    await expect(page.getByRole("option")).toHaveCount(3);
+    await page.getByRole("option").filter({ hasText: lang === "ko" ? "청구서가 없는" : "no invoices" }).click();
+    const active = page.locator("[data-tars-dock-item]:not([hidden])");
+    await expect(active.locator("[data-tars-agent-request-kind=text]")).toBeVisible();
+    await expect(page.locator("[data-tars-action-record=applied]")).toHaveCount(0);
+    if (width >= 1088) await page.locator("[data-tars-collapse]").click();
+    await indicator.click();
+    await expect(filters).toHaveValue(lang === "ko" ? "billing 디버거" : "billing debugger");
+  });
+}
+
+test("large grouped history keeps counts searchable without mounting every card and request", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?stavePreview=tars&tray=true&history=true&scale=true&requests=queue&lang=en");
+  await page.locator("[data-tars-group-projects]").click();
+  const done = page.locator('[data-tars-tray-lane="done"]');
+  await expect(done.locator('[data-tars-project-count="999"]')).toBeVisible();
+  const group = done.locator("[data-tars-project]").filter({ has: page.locator('[data-tars-project-count="999"]') });
+  await expect(group.locator("[data-tars-card]")).toHaveCount(12);
+  await group.locator("[data-tars-more-project]").click();
+  await expect(group.locator("[data-tars-card]")).toHaveCount(24);
+  const list = page.locator("[data-tars-tray-list]");
+  const top = await list.evaluate(node => { node.scrollTop = 1200; return node.scrollTop; });
+  expect(top).toBeGreaterThan(0);
+  await page.locator("[data-tars-collapse]").click();
+  await page.locator("[data-tars-tray-indicator]").click();
+  await expect(group.locator("[data-tars-card]")).toHaveCount(24);
+  await expect.poll(() => list.evaluate(node => node.scrollTop)).toBeCloseTo(top, 0);
+  await page.locator("[data-tars-filters] input").fill("task-history-1000");
+  const match = done.locator('[data-tars-card="history-1000"]');
+  await expect(match).toBeVisible();
+  await expect(match.locator("[data-tars-facts]")).toHaveCount(0);
+  await match.locator("[data-tars-card-details]").click();
+  await expect(match.locator("[data-tars-facts]")).toBeVisible();
+  await expect(page.locator("[data-tars-dock-item]")).toHaveCount(101);
+  await expect(page.locator("[data-tars-agent-request]")).toHaveCount(1);
+});
+
+for (const [width, lang] of [[390, "ko"], [1440, "en"]] as const) {
+  test(`grouped work separates a held proposal from running work at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/?stavePreview=tars&tray=true&workGroup=true&lang=${lang}`);
+    const group = page.locator("[data-tars-work-group]");
+    await group.locator("summary").click();
+    await page.evaluate(() => document.fonts.ready);
+    await expect(group.locator("[data-tars-record-state=info]")).toContainText("billing");
+    const held = group.locator("[data-tars-record-state=pending]");
+    await expect(held).toContainText("Review the export guide");
+    await expect(held).toContainText("preview-docs");
+    expect(await group.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    await held.getByRole("button").click();
+    await expect(page.locator("[data-tars-dock-item]:not([hidden])")).toContainText("Review the export guide");
+    await expect(page.locator("[data-tars-action-record=applied]")).toHaveCount(0);
   });
 }

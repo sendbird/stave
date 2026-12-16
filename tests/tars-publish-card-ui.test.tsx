@@ -82,6 +82,15 @@ describe("publish card", () => {
     expect(html).toContain("Tars selected main, the remote default, because int970 was unavailable on origin.");
   });
 
+  test("a preview from a different work or revision cannot be confirmed with Enter", () => {
+    for (const stale of [preview({ revision: 3 }), preview({ responsibilityId: "other" })]) {
+      const { html, root, calls } = rendered({ preview: stale });
+      expect(html).toContain('role="alert"');
+      root.onKeyDown(press("Enter").event);
+      expect(calls.publish).toHaveLength(0);
+    }
+  });
+
   test("shows ready for review only when the current execution was verified", () => {
     const verified = rendered({ row: row({ resultVerifiedRunId: "run-checkout" }) }).html;
     const older = rendered({ row: row({ resultVerifiedRunId: "older-run" }) }).html;

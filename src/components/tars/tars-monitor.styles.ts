@@ -9,6 +9,7 @@ import { vars } from "@/components/aui/tokens/tokens.stylex";
 export const tarsMonitorStyles = stylex.create({
   /** The stage in hand over the stage strip, on the run card's own gap. */
   stages: { display: "grid", gap: vars["--aui-space-8"], minWidth: 0 },
+  stageMeter: { display: "flex", alignItems: "center", gap: vars["--aui-space-8"], minWidth: 0 },
   count: { flexShrink: 0, color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-row"], fontVariantNumeric: "tabular-nums" },
   stateTag: { flexShrink: 0, gap: vars["--aui-space-4"] },
   /**

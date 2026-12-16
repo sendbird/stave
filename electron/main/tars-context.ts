@@ -208,6 +208,8 @@ export function observeTarsContext(store: ObservationPorts,
       ...observeWorkOutcome(row, store.agentRuns),
       previousRunIds: row.previousRunIds ?? [],
       ...(followUpScope ? { followUpScope: excerpt(followUpScope, 500).text } : {}), priority: row.priority, createdAt: row.createdAt, updatedAt: row.updatedAt,
+      ...(row.afterWorkId ? { afterWorkId: row.afterWorkId } : {}),
+      ...(row.prerequisites ? { prerequisites: row.prerequisites } : {}),
       // The user's message that admitted it, in `requests`; "notStored" when Stave has no copy of it.
       request: asked.resolved.has(row.id) ? { messageId: asked.resolved.get(row.id)! } : "notStored" as const,
       // Tars's own instruction for the unit, as it proposed it; absent on work admitted before it was kept.

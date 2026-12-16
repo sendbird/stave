@@ -54,6 +54,7 @@ function fixture() {
     getTaskSupervisionSnapshot: ({ taskId }) => readTask(taskId),
     listRecentTurns: ({ taskId }) => turnsOf(taskId).slice(0, 20),
     runSupervisedTurn: async (args) => {
+      args.beforePromptPersist?.();
       const turnId = args.turnId ?? `turn-${++counter}`;
       clock += 1_000;
       turnsOf(args.taskId).unshift({ id: turnId, createdAt: new Date(clock).toISOString(), completedAt: null });

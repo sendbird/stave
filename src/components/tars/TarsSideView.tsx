@@ -30,6 +30,7 @@ export interface TarsSideViewProps {
   target: TarsSideViewTarget;
   row: TarsResponsibility;
   run: AgentRunDetail | undefined;
+  previous?: AgentRunDetail;
   /** `column` beside the conversation (wide), `inline` above the composer (narrow) with its height cap. */
   placement: { placement: "column" } | { placement: "inline"; maxHeight: number };
   /** Tars's records about this responsibility: its hand-offs and controls. */
@@ -46,6 +47,7 @@ export interface TarsSideViewProps {
   loadBrief?: TarsBriefLoader;
   onKind: (kind: TarsSideViewKind) => void;
   onClose: () => void;
+  review?: React.ComponentProps<typeof TarsChangesPanel>["review"];
   onQuote: (text: string) => void;
   onFollowUp?: (row: TarsResponsibility) => void;
 }
@@ -77,7 +79,7 @@ export function TarsSideView(props: TarsSideViewProps) {
   const body = target.kind === "brief" ? <TarsBriefView row={row} load={props.loadBrief} />
     : target.kind === "report" ? <TarsReportPanel model={report!} row={row} focusUnmet={target.focus !== undefined && "unmet" in target.focus} actions={props.blockedActions} publish={props.publishAction}
       outputs={report?.state === "frozen" && reportOutputs.length ? <TarsOutputList outputs={reportOutputs} onOpenSide={(next) => props.onKind(next.kind)} /> : undefined} />
-    : target.kind === "changes" ? <TarsChangesPanel detail={run} cwd={props.cwd} onQuote={props.onQuote} />
+    : target.kind === "changes" ? <TarsChangesPanel review={props.review} detail={run} cwd={props.cwd} onQuote={props.onQuote} />
       : target.kind === "timeline" ? <TarsTimelinePanel detail={run} records={props.records} title={row.title} row={row}
         focusStageId={target.focus && "stageId" in target.focus ? target.focus.stageId : undefined} />
         : <TarsReviewPanel review={review} />;
@@ -102,7 +104,42 @@ export function TarsSideView(props: TarsSideViewProps) {
       </div>
     </header>
     <div className={sx(styles.body)} data-tars-side-body="">
+      {run && Boolean(row.previousRunIds?.length) && run.agentRun.id === row.agentRunId && (target.kind === "report" || target.kind === "changes")
+        ? <details key={run.agentRun.id} data-tars-compare="">
+          <summary className={sx(styles.compareTrigger)}>{t("shell:tars.tray.previousReview")}</summary>
+          {props.previous ? <Comparison row={row} current={run} previous={props.previous} /> : <p className={sx(styles.meta)}>{t("shell:tars.tray.missingPrevious")}</p>}
+        </details> : null}
       {props.onFollowUp ? <Button variant="secondary" size="sm" data-tars-select-work={row.id} onClick={() => props.onFollowUp!(row)}>{t("shell:tars.selection.followUp")}</Button> : null}
       {body}</div>
   </section>;
+}
+
+function Comparison({ row, previous, current }: { row: TarsResponsibility; previous: AgentRunDetail; current: AgentRunDetail }) {
+  const { t } = useTranslation(["shell"]);
+  const paths = (run: AgentRunDetail) => new Set(run.stages.flatMap(stage => stage.facts?.changedPaths ?? []));
+  const before = paths(previous);
+  const after = paths(current);
+  const earlier = projectTarsReport(row, previous).summary;
+  const latest = projectTarsReport(row, current).summary;
+  const sections = [
+    [t("shell:tars.tray.recentFiles"), [...after].filter(path => !before.has(path))],
+    [t("shell:tars.tray.earlierFiles"), [...before].filter(path => !after.has(path))],
+    [t("shell:tars.tray.sharedPaths"), [...after].filter(path => before.has(path))],
+  ] as const;
+  return <div className={sx(styles.comparison)}>
+    {latest && latest === earlier ? <div className={sx(styles.section)}>
+      <h3 className={sx(styles.sectionTitle)}>{t("shell:tars.tray.sameSummary")}</h3>
+      <p className={sx(styles.text)}>{latest}</p>
+    </div> : [latest, earlier].map((result, index) => result ? <div key={index} className={sx(styles.section)}>
+      <h3 className={sx(styles.sectionTitle)}>{t(index ? "shell:tars.tray.previousResult" : "shell:tars.tray.latestResult")}</h3>
+      <p className={sx(styles.text)}>{result}</p>
+    </div> : null)}
+    {sections.map(([label, files]) => files.length ? <div key={label} className={sx(styles.section)}>
+      <p className={sx(styles.meta)}>{label}</p>
+      <p className={sx(styles.text)}>{files.join("\n")}</p>
+    </div> : null)}
+    {!before.size && !after.size ? <p className={sx(styles.meta)}>{t("shell:tars.tray.noPaths")}</p> : null}
+    {[previous, current].some(run => run.stages.some(stage => stage.facts?.changedPathsTruncated))
+      ? <p className={sx(styles.meta)}>{t("shell:tars.tray.partialPaths")}</p> : null}
+  </div>;
 }

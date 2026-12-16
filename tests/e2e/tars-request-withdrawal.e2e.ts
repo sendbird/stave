@@ -15,7 +15,7 @@ for (const [theme, lang, density] of [["light", "en", "regular"], ["dark", "ko",
       const record = page.getByTestId("tars-transcript").locator('[data-tars-action-record][data-tars-record-kind="control"]').filter({ has: page.locator('[data-tars-delivery="queued"]') }).last();
       const button = record.locator('[data-tars-record-undo="delivery"]');
       await expect(button).toHaveText(lang === "en" ? "Withdraw request" : "요청 철회");
-      await expect(record).toContainText(lang === "en" ? "2 active / 2 allowed" : "실행 2개 / 한도 2개");
+      await expect(record).toContainText(lang === "en" ? "2 slots used / 2 allowed" : "사용 2개 / 한도 2개");
       await button.scrollIntoViewIfNeeded(); await page.evaluate(() => document.fonts.ready);
       const geometry = await record.evaluate(node => {
         const box = node.getBoundingClientRect();

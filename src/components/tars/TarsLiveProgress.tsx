@@ -121,7 +121,7 @@ function TarsRunningWatch({ row, run, onStale }: {
 export function TarsRunningStrip({ items, onShowAll }: {
   items: ReadonlyArray<{ row: LiveRow; run: AgentRunDetail | null | undefined }>;
   /** Opens the Work tray, where each running card is; absent, the line is plain text. */
-  onShowAll?: () => void;
+  onShowAll?: (responsibilityId: string) => void;
 }) {
   const { t } = useTranslation(["shell"]);
   const [staleIds, setStaleIds] = useState<ReadonlySet<string>>(() => new Set());
@@ -132,20 +132,21 @@ export function TarsRunningStrip({ items, onShowAll }: {
     return next;
   }), []);
   if (!items.length) return null;
-  const stale = items.filter((item) => staleIds.has(item.row.id)).length;
+  const quiet = items.filter((item) => staleIds.has(item.row.id));
+  const stale = quiet.length;
   const summary = <>
-    <span className={sx(styles.stripMark)} data-tars-running-mark=""><TarsWorkMark state="running" /></span>
+    <span className={sx(styles.stripMark)} data-tars-running-mark=""><TarsWorkMark state="running" still={stale === items.length || items.every(item => !item.run)} /></span>
     <span className={sx(styles.stripSummary)}>
       <span className={sx(styles.stripCount)}>{t("shell:tars.live.stripSummary", { count: items.length })}</span>
       {stale ? <><span aria-hidden>·</span>
         <span className={sx(styles.stripAttention)} data-tars-running-stale={stale}>
-          <CircleAlert aria-hidden className={sx(styles.lineIcon)} />{t("shell:tars.live.stripStale", { count: stale })}</span></> : null}
+          <CircleAlert aria-hidden className={sx(styles.lineIcon)} /><span className={sx(styles.stripText)}>{t("shell:tars.live.stripStale", { count: stale })}</span></span></> : null}
     </span>
   </>;
   return <section aria-label={t("shell:tars.live.stripLabel", { count: items.length })} data-tars-running-strip={items.length} className={sx(styles.stripSection)}>
     {items.map((item) => <TarsRunningWatch key={item.row.id} row={item.row} run={item.run} onStale={onStale} />)}
     {onShowAll ? <Button variant="ghost" size="sm" layout="host" xstyle={[styles.stripStatus, styles.stripOpener]} data-tars-running-status=""
-      title={t("shell:tars.tray.indicator.show")} onClick={onShowAll}
+      title={t("shell:tars.tray.indicator.show")} onClick={() => onShowAll((quiet[0] ?? items[0]!).row.id)}
       aria-label={stale ? t("shell:tars.live.stripSummaryWithStale", { count: items.length, stale }) : undefined}>{summary}</Button>
       : <p data-tars-running-status="" className={sx(styles.stripStatus)}>{summary}</p>}
   </section>;

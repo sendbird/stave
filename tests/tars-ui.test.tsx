@@ -86,9 +86,10 @@ describe("Tars UI", () => {
     actions.openTars(); actions.closeTars(); expect(state.activeAppSurface.kind).toBe("workspace");
   });
   test("controls follow ownership: take over while Tars owns it, hand back after you took over", () => {
-    // In the detail's controls one main control stays visible; the rest is in "More actions", Cancel last.
+    // Manage starts with the state control and separates Cancel at the end.
     const running = renderRow(rowProps(row));
-    expect(running.visible).toEqual(["Pause"]);
+    expect(running.visible).toEqual([]);
+    expect(running.html).toContain("data-tars-more-actions");
     expect(running.labels).toEqual(["Pause", "Take over", "Show in Bridge", "Cancel work"]);
     expect(renderRow(rowProps({ ...row, state: "paused" })).labels).toEqual(["Resume", "Take over", "Show in Bridge", "Cancel work"]);
     const owned = renderRow(rowProps({ ...row, state: "takenOver" }));

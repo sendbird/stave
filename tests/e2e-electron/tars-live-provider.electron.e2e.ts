@@ -7,7 +7,7 @@ import type { AgentRunDetail } from "@/lib/agent-runs/api";
 import type { TarsConversation, TarsConversationSettings } from "@/lib/tars/conversation";
 import type { TarsControlOperation, TarsResponsibility, TarsSnapshot } from "@/lib/tars/types";
 import { launchStave, seedRepository } from "./harness/stave-app";
-import enShell from "../../src/locales/en/shell.json";
+import enShell from "../../src/locales/en/shell.json" with { type: "json" };
 
 /**
  * Tars on the real providers, end to end. No provider or IPC stand-ins: the

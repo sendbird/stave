@@ -1,14 +1,26 @@
 import { Tooltip } from "@/components/aui/components/Tooltip";
 import { useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, ListFilter } from "lucide-react";
+import { SearchablePicker } from "@/components/layout/settings-searchable-picker";
 import { useTranslation } from "@/i18n";
 import { Button } from "@/components/aui/components/Button";
 import { sx } from "@/components/aui/utils/stylex";
 import { TarsRecordList, TarsRecordRow } from "./TarsRecord";
 import { tarsDockStyles as styles } from "./tars-decision-dock.styles";
 
-export interface TarsDockItem { id: string; node: ReactNode }
-export interface TarsDecisionDockController { show: (id: string) => void; skip: () => void }
+export interface TarsDockItem { defer?: boolean; id: string; label: string; detail?: string; keywords?: readonly string[]; node: ReactNode }
+export interface TarsDecisionDockController { activeId: string | undefined; show: (id: string, focus?: boolean) => boolean; skip: () => void }
+
+/** Keep long command previews short. Search still covers the full text supplied by the host. */
+export function requestOption({ id, label, detail, keywords }: Omit<TarsDockItem, "node">) {
+  const preview = Array.from(label.replace(/\s+/g, " ").trim());
+  return {
+    value: id,
+    label: preview.length > 80 ? `${preview.slice(0, 80).join("")}…` : preview.join(""),
+    detail,
+    keywords: [label, ...(keywords ?? [])],
+  };
+}
 
 /** Removal advances from the same slot, so answering a later question does not jump back to the first. */
 export function tarsDockIndex(ids: readonly string[], selected: { id: string; index: number } | null) {
@@ -26,7 +38,13 @@ export function TarsWaitingRecord({ id, subject, onOpen }: {
     actions={<Button size="xs" variant="quiet" onClick={onOpen}>{t("shell:tars.dock.review")}</Button>} /></TarsRecordList>;
 }
 
-/** View-only queue. Forms stay mounted while hidden so changing questions preserves selections and publish words. */
+/** Defer unvisited forms. Keep visited ones mounted so drafts, choices and errors survive switching. */
+function DockSlot({ item, active }: { item: TarsDockItem; active: boolean }) {
+  const [visited, setVisited] = useState(active || !item.defer);
+  if (active && !visited) setVisited(true);
+  return <div hidden={!active} data-tars-dock-item={item.id}>{active || visited ? item.node : null}</div>;
+}
+
 export function TarsDecisionDock({ items, controller, busy, preferredId, onEmptyFocus, onDismiss }: {
   items: readonly TarsDockItem[]; controller?: Ref<TarsDecisionDockController>; busy: boolean;
   /** A publish card explicitly opened by the user takes the active slot. */
@@ -44,17 +62,31 @@ export function TarsDecisionDock({ items, controller, busy, preferredId, onEmpty
   const [focusRequest, requestFocus] = useState(0);
   const lastFocusRequest = useRef(0);
   const ids = items.map((item) => item.id);
+  const known = useRef(new Set(ids));
+  const [arrivals, setArrivals] = useState<string[]>([]);
   const preferredIndex = preferredId ? ids.indexOf(preferredId) : -1;
   const newPreferred = preferredIndex >= 0 && preferredId !== lastPreferred.current;
   const index = newPreferred ? preferredIndex : tarsDockIndex(ids, selected);
   const activeId = items[index]?.id;
-  const show = (id: string) => {
+  const arrived = arrivals.filter(id => id !== activeId && ids.includes(id));
+  useLayoutEffect(() => {
+    const current = items.map(item => item.id);
+    const next = new Set(current);
+    const added = known.current.size ? current.filter(id => !known.current.has(id) && id !== activeId) : [];
+    known.current = next;
+    setArrivals(previous => {
+      const remaining = previous.filter(id => id !== activeId && next.has(id));
+      return added.length || previous.length !== remaining.length ? [...remaining, ...added] : previous;
+    });
+  }, [items, activeId]);
+  const show = (id: string, focus = true) => {
     const next = ids.indexOf(id);
-    if (next < 0 || busy) return;
+    if (next < 0 || busy) return false;
     setSelected({ id, index: next });
-    requestFocus((value) => value + 1);
+    if (focus) requestFocus((value) => value + 1);
+    return true;
   };
-  useImperativeHandle(controller, () => ({ show, skip: () => {
+  useImperativeHandle(controller, () => ({ activeId, show, skip: () => {
     if (items.length > 1) show(ids[(index + 1) % items.length]!); else onDismiss();
   } }));
   useLayoutEffect(() => {
@@ -80,8 +112,21 @@ export function TarsDecisionDock({ items, controller, busy, preferredId, onEmpty
       if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) focused.current = false;
     }}>
     <div className={sx(styles.header)}>
-      <p id={labelId} className={sx(styles.label)} role="status">{t("shell:tars.dock.position", { position: index + 1, count: items.length })}</p>
+      <div className={sx(styles.position)}>
+        <p id={labelId} className={sx(styles.label)} role="status">{t("shell:tars.dock.position", { position: index + 1, count: items.length })}</p>
+        {arrived.length ? <Button size="xs" variant="secondary" disabled={busy} data-tars-new-request=""
+          onClick={() => show(arrived[0]!)}>{t("shell:tars.tray.arrived", { count: arrived.length })}</Button> : null}
+      </div>
       <div className={sx(styles.navigation)}>
+        {items.length > 1 ? <SearchablePicker
+          aria-label={t("shell:tars.dock.browse")}
+          trigger={<Button size="xs" variant="quiet" data-tars-dock-browse="" />}
+          triggerContent={<><ListFilter aria-hidden />{t("shell:tars.dock.browse")}</>}
+          placeholder={t("shell:tars.dock.browse")} searchPlaceholder={t("shell:tars.dock.search")}
+          emptyText={t("shell:tars.dock.empty")} popupXstyle={styles.picker}
+          disabled={busy} value={activeId} onSelect={show}
+          options={items.map(requestOption)}
+        /> : null}
         <Tooltip content={t("shell:tars.dock.previous")}><Button size="xs" variant="quiet" iconOnly focusableWhenDisabled aria-label={t("shell:tars.dock.previous")} disabled={busy || index === 0} onClick={() => show(ids[index - 1]!)}
           data-tars-dock-previous=""><ChevronLeft aria-hidden="true" /></Button></Tooltip>
         <Tooltip content={t("shell:tars.dock.next")}><Button size="xs" variant="quiet" iconOnly focusableWhenDisabled aria-label={t("shell:tars.dock.next")} disabled={busy || index === items.length - 1} onClick={() => show(ids[index + 1]!)}
@@ -89,7 +134,7 @@ export function TarsDecisionDock({ items, controller, busy, preferredId, onEmpty
       </div>
     </div>
     <div className={sx(styles.body)} data-tars-dock-body="">
-      {items.map((item) => <div key={item.id} hidden={item.id !== activeId} data-tars-dock-item={item.id}>{item.node}</div>)}
+      {items.map((item) => <DockSlot key={item.id} item={item} active={item.id === activeId} />)}
     </div>
   </section>;
 }

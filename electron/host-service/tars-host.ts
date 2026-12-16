@@ -36,6 +36,7 @@ import { projectTarsReport } from "../../src/lib/tars/report-model";
 import { runCommandArgs } from "../main/utils/command";
 import { hasTarsSnapshotCommit, releaseTarsWorkingChangesRef } from "./tars-working-changes";
 import { isTarsResponsibilityTerminal } from "../../src/lib/tars/attention";
+import { resolveMergedBase } from "./tars-prerequisites";
 import { parseTarsRequestMessageId } from "../../src/lib/tars/brief";
 import { isTarsFollowedRun } from "../../src/lib/tars/ownership";
 import { z } from "zod";
@@ -100,7 +101,7 @@ export function createHostTarsRuntime(args: {
     const execution = repository?.workspaces.find((workspace) => workspace.id === row.executionWorkspaceId);
     // The bases the work's pull request may target: the one Tars already published to, the requested workspace's branch,
     // and the repository's default branch, which publication falls back to when that branch is not on the remote.
-    const bases = [...new Set([row.publication?.base, repository?.workspaces.find((workspace) => workspace.id === row.workspaceId)?.branch, repository?.defaultBranch]
+    const bases = row.mergedBase ? [row.mergedBase.branch] : [...new Set([row.publication?.base, repository?.workspaces.find((workspace) => workspace.id === row.workspaceId)?.branch, repository?.defaultBranch]
       .filter((branch): branch is string => Boolean(branch)))];
     let found: TarsUserPullRequest | null = null;
     const urls = tarsReportedPullRequestUrls(detail as Parameters<typeof tarsReportedPullRequestUrls>[0]);
@@ -125,6 +126,16 @@ export function createHostTarsRuntime(args: {
   function hasAssignment(row: TarsResponsibility) {
     return assertTarsAssignment(row, persistence.agentAssignments.getByTaskId(row.taskId!),
       persistence.agentAssignments.getByRequestId(`tars-${row.id}`));
+  }
+  /** The original run can still exist after a new run has taken over the task. */
+  function assertReplyTarget(row: TarsResponsibility, run: Parameters<typeof assertTarsControl>[1]) {
+    const current = persistence.tars.get(row.id);
+    const receivingRun = persistence.agentRuns.getLatestAgentRunForTask(row.taskId!);
+    if (!current || current.agentRunId !== run.id || current.taskId !== row.taskId ||
+        current.executionWorkspaceId !== row.executionWorkspaceId || receivingRun?.id !== run.id)
+      throw new TarsOwnershipLostError("The reply target changed before the turn started.");
+    assertTarsControl(row, run);
+    if (!hasAssignment(row)) throw new Error("The task's agent assignment is unavailable.");
   }
   /** Whether the turn running in the work's task is the user's own, by the run's record of its own turns (`isTarsUserTurnInTask`). */
   function userTurnActive(agentRunId: string, activeTurnId: string | null) {
@@ -191,6 +202,20 @@ export function createHostTarsRuntime(args: {
       return withRefs(snapshot.pendingRequests ?? [], workspaceId, taskId);
     } catch { return []; }
   }
+  async function verifyMergedCheckout(row: TarsResponsibility) {
+    if (!row.mergedBase) return;
+    const repository = (await tasks.listKnownRepositories()).find(item => path.resolve(item.repositoryPath) === path.resolve(row.repositoryPath));
+    const execution = repository?.workspaces.find(item => item.id === row.executionWorkspaceId);
+    try {
+      if (!execution) throw new Error("Missing execution workspace.");
+      await verifyContinuationCheckout(row, execution.path);
+      const head = await readTarsCommand("git", ["rev-parse", "--verify", "HEAD"], execution.path);
+      if (!head.ok || head.stdout.trim() !== row.mergedBase.commit) throw new Error("Unexpected checkout.");
+    } catch {
+      throw new TarsDetailError("mergedBaseUnavailable", "The execution checkout no longer matches the verified base.");
+    }
+  }
+
   async function validateScope(row: Pick<TarsResponsibility, "workspaceId" | "repositoryPath">) {
     const repositories = await tasks.listKnownRepositories();
     const repository = repositories.find((item) => path.resolve(item.repositoryPath) === path.resolve(row.repositoryPath));
@@ -252,6 +277,7 @@ export function createHostTarsRuntime(args: {
     concurrencyLimit: () => persistence.tarsConversations.getSettings()?.maxConcurrentResponsibilities ?? 0,
     profileLimit: (profileId) => persistence.tarsProfiles.get(profileId)?.maxConcurrentWork ?? 0,
     validateScope,
+    resolveMergedBase: (row, files, signal) => resolveMergedBase(row, files, runTarsPublishCommand, signal),
     async prepareWorkspace(row, signal) {
       await validateScope(row);
       const repositories = await tasks.listKnownRepositories();
@@ -263,8 +289,9 @@ export function createHostTarsRuntime(args: {
         throw new TarsDetailError("workingChangesUnavailable", "The snapshot of your working changes is no longer in the repository.");
       // Stable branch name reconciles a lost creation acknowledgement without another checkout.
       // Admission builds it under the repository's naming rule with a unique suffix; older work keeps `tars/<id>`.
+      const fromCommit = row.mergedBase?.commit ?? snapshot;
       const create = (name: string) => tasks.createWorkspace({ repositoryPath: row.repositoryPath, name, label: row.title,
-        mode: "branch", signal, recoverExistingWorktree: true, ...(snapshot ? { fromCommit: snapshot } : source.branch ? { fromBranch: source.branch } : {}) });
+        mode: "branch", signal, recoverExistingWorktree: true, ...(fromCommit ? { fromCommit } : source.branch ? { fromBranch: source.branch } : {}) });
       const fallback = `tars/${row.id}`;
       let workspaceId: string;
       if (!row.branchName) workspaceId = (await create(fallback)).workspaceId;
@@ -282,6 +309,7 @@ export function createHostTarsRuntime(args: {
       return workspaceId;
     },
     async prepareTask(row) {
+      if (row.mergedBase) await verifyMergedCheckout(row);
       const workspaceId = row.executionWorkspaceId!;
       const taskId = row.taskId!;
       const existing = await tasks.getTaskSupervisionSnapshot({ workspaceId, taskId });
@@ -332,6 +360,7 @@ export function createHostTarsRuntime(args: {
       return run?.id ?? null;
     },
     async startRun(row, assertAdmitted) {
+      if (row.mergedBase) await verifyMergedCheckout(row);
       if (!hasAssignment(row)) throw new TarsDetailError("assignmentUnavailable", "The task's agent assignment is unavailable.");
       const identity = workIdentity(row);
       // Summaries are bounded context, never cross-task control grants or transcript copies. Only the work's own profile's portfolio.
@@ -419,7 +448,7 @@ export function createHostTarsRuntime(args: {
         // A running turn, or older words still kept for this work: the words wait with the request and are
         // said once the turn ends, after the older ones (`deliverMessage`).
         if (task.activeTurnId || options?.queueBehind) { if (options?.canQueue) return "queued"; throw new TarsTaskBusyError(); }
-        await args.agentRuns.replyAsUser({ agentRunId, prompt: request.input!.text! }, guard);
+        await args.agentRuns.replyAsUser({ agentRunId, prompt: request.input!.text! }, run => assertReplyTarget(row, run));
         return;
       }
       if (request.operation === "requestChanges") {
@@ -478,7 +507,7 @@ export function createHostTarsRuntime(args: {
      * checks, only once the task is free: no turn running, no approval or
      * question waiting, and the run's stage able to take a reply.
      */
-    async deliverMessage(row, text, turnId, pinned) {
+    async deliverMessage(row, text, turnId, admission) {
       const latest = persistence.agentRuns.getLatestAgentRunForTask(row.taskId!);
       if (!latest) throw new TarsDetailError("ownershipUnverified", "This task's execution ownership could not be verified.");
       const guard = (run: Parameters<typeof assertTarsControl>[1]) => {
@@ -495,19 +524,12 @@ export function createHostTarsRuntime(args: {
       if (!aggregate || latest.state !== "running" || !["running", "blocked", "stuck"].includes(currentStageRecord(aggregate).status)) return "busy";
       // Started as the turn the delivery saved, so the run's record of that turn says whether it reached the task.
       if (pinned) await validateScope({ ...row, workspaceId: row.executionWorkspaceId! });
-      const fileContexts = pinned ? await readTarsSavedMarkdown(row, pinned.refs) : undefined;
+      const fileContexts = admission.refs ? await readTarsSavedMarkdown(row, admission.refs) : undefined;
       await args.agentRuns.replyAsUser({ agentRunId: latest.id, prompt: text, turnId, fileContexts }, (run) => {
-        if (pinned) {
-          pinned.assertAdmitted();
-          const current = persistence.tars.get(row.id);
-          const receivingRun = persistence.agentRuns.getLatestAgentRunForTask(row.taskId!);
-          if (!current || current.agentRunId !== run.id || current.taskId !== row.taskId ||
-              current.executionWorkspaceId !== row.executionWorkspaceId || receivingRun?.id !== run.id)
-            throw new TarsOwnershipLostError("The pinned delivery's target changed before the turn started.");
-        }
-        guard(run);
+        admission.assertAdmitted();
+        assertReplyTarget(row, run);
       });
-      return pinned && !persistence.hasTaskUserTurn({ workspaceId: row.executionWorkspaceId!, taskId: row.taskId!, turnId })
+      return admission.refs && !persistence.hasTaskUserTurn({ workspaceId: row.executionWorkspaceId!, taskId: row.taskId!, turnId })
         ? "busy" : "sent";
     },
     reconcileContinuation: async (row, continuation) => (await readContinuation(row, continuation, true)).existingRunId,

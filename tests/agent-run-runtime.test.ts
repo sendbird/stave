@@ -3485,7 +3485,8 @@ test("Tars's reply as the user starts one plain turn on the lead task, and is re
   // A caller that saved the turn's ID first (a Tars delivery) starts the reply as exactly that turn.
   const fileContexts = [{ filePath: "report.md", language: "markdown", content: "# Saved revision" }];
   await h.runtime.replyAsUser({ agentRunId: id, prompt: "Then add a regression test.", turnId: "delivery-turn", fileContexts });
-  expect(turns[1]).toMatchObject({ prompt: "Then add a regression test.", turnId: "delivery-turn", initialContext: { fileContexts } });
+  expect(turns[1]).toMatchObject({ prompt: "Then add a regression test.", turnId: "delivery-turn", initialContext: { fileContexts },
+    beforePromptPersist: expect.any(Function) });
   await h.runtime.replyAsUser({ agentRunId: id, prompt: "Continue." });
   expect(turns[2]).not.toHaveProperty("initialContext");
   h.runtime.stop();
@@ -4209,7 +4210,25 @@ test("dispatch exhaustion persists a wake reservation without spending a turn an
   expect(h.store.readResources(id)?.spent).toBe(1);
 });
 
-test.each(["hold", "ownership", "task control"] as const)("a pinned stage reply rejected at prompt admission preserves the run (%s)", async (kind) => {
+test("a plain task reply checks ownership again just before saving the prompt", async () => {
+  let changed = false;
+  let persisted = 0;
+  const h = createHarness({ extra: { runSupervisedTurn: async ({ beforePromptPersist }) => {
+    changed = true;
+    beforePromptPersist?.();
+    return { turnId: `turn-${++persisted}` };
+  } } });
+  const id = await startedAgentRun(h, startInput({ origin: "agent", workflow: workflow([DRAFT]) }));
+  changed = false;
+  const count = persisted;
+  const result = h.runtime.replyAsUser({ agentRunId: id, prompt: "Review this." }, () => {
+    if (changed) throw new TarsOwnershipLostError("Changed owner");
+  });
+  await expect(result).rejects.toThrow("Changed owner");
+  expect(persisted).toBe(count);
+});
+
+test.each(["hold", "ownership", "task control", "plain"] as const)("a guarded stage reply rejected at prompt admission preserves the run (%s)", async (kind) => {
   const gate = new TaskControlGate();
   const rejection = kind === "hold" ? new TarsRunHeldError("stop pending") : new TarsOwnershipLostError("Changed owner");
   let first = true;
@@ -4232,7 +4251,7 @@ test.each(["hold", "ownership", "task control"] as const)("a pinned stage reply 
   const events = h.store.listEventsByKind(id, ["turn-started", "turn-failed"]);
   const notifications = [...h.notifications];
   const result = h.runtime.replyAsUser({ agentRunId: id, prompt: "Continue.", turnId: "pinned",
-    fileContexts: [{ filePath: "report.md", language: "markdown", content: "# Saved" }] },
+    fileContexts: kind === "plain" ? undefined : [{ filePath: "report.md", language: "markdown", content: "# Saved" }] },
   () => { if (atPersist) throw rejection; });
   if (kind === "task control") {
     await expect(result).rejects.toThrow("Task control changed");

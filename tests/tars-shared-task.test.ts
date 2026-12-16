@@ -480,3 +480,42 @@ describe("the work's own repository and commits", () => {
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });
+
+test("a recovered observation must not cancel work that moved to a new run during a read failure", async () => {
+  let unavailable = true;
+  const f = fixture("running", {
+    observe: async row => {
+      if (unavailable) throw new Error("Observation unavailable");
+      return { state: row.agentRunId === "user-run" ? "running" : "cancelled", detail: null };
+    },
+  });
+  try {
+    await f.tick();
+    expect(f.current().executionPending).toBe(true);
+    f.userContinues();
+    unavailable = false;
+    await f.tick();
+    expect(f.store.listActivity().map(item => item.state)).not.toContain("cancelled");
+    expect(f.current()).toMatchObject({ state: "running", agentRunId: "user-run", executionPending: false });
+  } finally { f.database.close(); }
+});
+
+for (const outcome of ["completed", "resultReady", "waiting", "cancelled"] as const) {
+  test(`a late ${outcome} observation cannot replace the newer run in a shared task`, async () => {
+    const f = fixture("running", {
+      observe: async row => {
+        if (row.agentRunId === "user-run") return { state: "running", detail: null };
+        f.userContinues();
+        return { state: outcome, detail: "Superseded result" };
+      },
+    });
+    try {
+      await f.tick();
+      await f.tick();
+      expect(f.store.listActivity().map(item => item.state)).not.toContain(outcome);
+      expect(f.current()).toMatchObject({ state: "running", agentRunId: "user-run", followedRunId: "user-run" });
+      expect(f.current().previousRunIds).toEqual(["tars-run"]);
+      expect(f.controlled).toEqual([]);
+    } finally { f.database.close(); }
+  });
+}

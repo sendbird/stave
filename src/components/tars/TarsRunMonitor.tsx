@@ -58,8 +58,8 @@ export function stateTone(state: TarsState): BadgeTone {
  * running work moves (the vocabulary's one moving state); reduced motion
  * settles it on its glyph.
  */
-export function TarsWorkMark({ state, size = "xs", label }: { state: TarsState; size?: "xs" | "sm"; label?: string }) {
-  return <StateMark state={WORK_STATE_OF[state]} size={size} motion={state === "running" ? "moving" : "still"} label={label} />;
+export function TarsWorkMark({ state, size = "xs", label, still }: { state: TarsState; still?: boolean; size?: "xs" | "sm"; label?: string }) {
+  return <StateMark state={WORK_STATE_OF[state]} size={size} motion={!still && state === "running" ? "moving" : "still"} label={label} />;
 }
 
 /** The state tag every Tars surface shares with the run panel and Agents: the AUI status chip, the state mark (moving only while running) and the state's word. */
@@ -74,23 +74,23 @@ export function TarsStateTag({ state }: { state: TarsState }) {
 
 /**
  * The run's stages inside a work card's detail, in the design system's run
- * vocabulary (AUI `RunMonitor`'s well and strip): the stage it is on with a
- * live elapsed clock in the "now" well, then one labelled segment per stage.
+ * vocabulary. Show the stage name only if the status line does not name it.
+ * Group its position, segments and elapsed time on one line.
  * A value the run did not record (a start time, the stage count) is left out,
  * never shown as zero; work without a read run shows nothing.
  */
-export function TarsRunStages({ row, progress }: { row: Pick<TarsResponsibility, "id" | "title" | "state">; progress?: TarsRunProgress | null }) {
+export function TarsRunStages({ row, progress, unconfirmed = false, stageInSummary = false }: { stageInSummary?: boolean; unconfirmed?: boolean; row: Pick<TarsResponsibility, "id" | "title" | "state">; progress?: TarsRunProgress | null }) {
   const { t } = useTranslation(["shell"]);
   const staged = progress && progress.total > 0 ? progress : null;
   const current = staged?.current ?? null;
   const started = current?.startedAt ? Date.parse(current.startedAt) : Number.NaN;
-  const timed = Number.isFinite(started);
+  const timed = !unconfirmed && Number.isFinite(started);
   const now = useNow(timed);
   if (!staged) return null;
-  const live = isLiveRunState(RUN_STATE_OF[row.state]);
-  const step = current
-    ? current.attempt > 1 ? t("shell:tars.tray.monitor.currentAttempt", { title: current.title, attempt: current.attempt }) : t("shell:tars.tray.monitor.current", { title: current.title })
-    : null;
+  const live = !unconfirmed && isLiveRunState(RUN_STATE_OF[row.state]);
+  const step = !current || (stageInSummary && !unconfirmed) ? null : current.attempt > 1
+    ? t(unconfirmed ? "shell:tars.tray.monitor.lastAttempt" : "shell:tars.tray.monitor.currentAttempt", { title: current.title, attempt: current.attempt })
+    : t(unconfirmed ? "shell:tars.tray.monitor.lastStage" : "shell:tars.tray.monitor.current", { title: current.title });
   const stepKey = current ? `${current.id}:${current.attempt}` : undefined;
   const segments = tarsStageSegments(staged);
   return <div className={sx(styles.stages)} data-tars-monitor={row.id} data-run-status={RUN_STATE_OF[row.state]}>
@@ -101,17 +101,20 @@ export function TarsRunStages({ row, progress }: { row: Pick<TarsResponsibility,
         status={live ? <span aria-hidden className={sx(runStyles.nowMark)}><Loader aria-hidden size="xs" tone="inherit" variant="spinner" /></span>
           : <span aria-hidden className={sx(runStyles.nowMarkSettled)}><StateMark motion="still" size="sm" state={WORK_STATE_OF[row.state]} /></span>}
         title={<AgentTextSwap swapKey={stepKey} truncate xstyle={live ? textShimmer.sweep : undefined}><span data-tars-monitor-step="">{step}</span></AgentTextSwap>}
-        facts={timed ? <span className={sx(runStyles.clock)}><ElapsedClock live now={now}>{(clock) => {
-          const duration = formatDuration(clock - started);
-          return <span role="timer" aria-label={t("shell:tars.tray.monitor.elapsedLabel", { duration })} data-tars-monitor-elapsed="">{duration}</span>;
-        }}</ElapsedClock></span> : null}
       />
     </div> : null}
-    <ProgressStrip live={live} progress={{
-      completed: staged.finished, total: staged.total,
-      stripLabel: t("shell:tars.tray.monitor.stagesLabel", { title: row.title }),
-      segments: staged.stages.map((stage, index) => ({ state: SEGMENT_OF[segments[index]!], label: t(`shell:tars.tray.monitor.segment.${segments[index]!}`, { title: stage.title }) })),
-    }} />
+    <div className={sx(styles.stageMeter)} data-tars-stage-meter="">
+      <TarsStepCount progress={staged} />
+      <ProgressStrip live={live} progress={{
+        completed: staged.finished, total: staged.total,
+        stripLabel: t("shell:tars.tray.monitor.stagesLabel", { title: row.title }),
+        segments: staged.stages.map((stage, index) => ({ state: SEGMENT_OF[segments[index]!], label: t(`shell:tars.tray.monitor.segment.${segments[index]!}`, { title: stage.title }) })),
+      }} />
+      {timed ? <span className={sx(runStyles.clock)}><ElapsedClock live now={now}>{(clock) => {
+        const duration = formatDuration(clock - started);
+        return <span role="timer" aria-label={t("shell:tars.tray.monitor.elapsedLabel", { duration })} data-tars-monitor-elapsed="">{duration}</span>;
+      }}</ElapsedClock></span> : null}
+    </div>
   </div>;
 }
 
@@ -127,7 +130,7 @@ export function TarsStepCount({ progress }: { progress?: TarsRunProgress | null 
 }
 
 /**
- * The work's views as icon buttons named by their tooltip: what the work was
+ * The work's views: what the work was
  * handed (its request), readable in every state and before its run exists,
  * and the run's timeline once it has stages. Each keeps its full accessible name.
  */
@@ -135,15 +138,15 @@ export function TarsWorkViews({ row, progress, onOpenSide }: {
   row: Pick<TarsResponsibility, "id" | "title">; progress?: TarsRunProgress | null; onOpenSide: (target: TarsSideViewTarget) => void;
 }) {
   const { t } = useTranslation(["shell"]);
-  const current = progress && progress.total > 0 ? progress.current : null;
+  // Open at the newest events. Only an explicit stage link should scroll past them.
   return <span className={sx(styles.views)} data-tars-monitor-views="">
     <Tooltip content={t("shell:tars.tray.monitor.brief")}>
       <Button variant="ghost" size="icon-xs" aria-label={t("shell:tars.tray.monitor.briefLabel", { title: row.title })} data-tars-monitor-brief={row.id}
         onClick={() => onOpenSide({ responsibilityId: row.id, kind: "brief" })}><ScrollText aria-hidden /></Button>
     </Tooltip>
-    {progress && progress.total > 0 ? <Tooltip content={t("shell:tars.tray.monitor.timeline")}>
-      <Button variant="ghost" size="icon-xs" aria-label={t("shell:tars.tray.monitor.timelineLabel", { title: row.title })} data-tars-monitor-timeline={row.id}
-        onClick={() => onOpenSide({ responsibilityId: row.id, kind: "timeline", ...(current ? { focus: { stageId: current.id } } : {}) })}><ChartNoAxesGantt aria-hidden /></Button>
-    </Tooltip> : null}
+    {progress && progress.total > 0 ?
+      <Button variant="ghost" size="xs" aria-label={t("shell:tars.tray.monitor.timelineLabel", { title: row.title })} data-tars-monitor-timeline={row.id}
+        onClick={() => onOpenSide({ responsibilityId: row.id, kind: "timeline" })}><ChartNoAxesGantt aria-hidden />{t("shell:tars.tray.monitor.timeline")}</Button>
+    : null}
   </span>;
 }

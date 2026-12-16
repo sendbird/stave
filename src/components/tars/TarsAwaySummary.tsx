@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useShownTarsBridge } from "@/store/tars-profiles-store";
 import { ArrowDown, GitPullRequest, type LucideIcon } from "lucide-react";
 import { useTranslation } from "@/i18n";
@@ -97,6 +97,9 @@ export function TarsAwaySummaryCard({ summary, onOpenSide, onGoTo, onJump, onDis
 }) {
   const { t } = useTranslation(["shell"]);
   const titleId = useId();
+  const [focus, setFocus] = useState(false);
+  const urgent = summary.groups.filter(group => group.kind === "waiting" || group.kind === "blocked");
+  const mixed = urgent.length > 0 && urgent.length < summary.groups.length;
   return <section ref={ref} className={sx(styles.card)} aria-labelledby={titleId} data-tars-away="" data-tars-away-total={summary.total}>
     <div className={sx(styles.header)}>
       <div className={sx(styles.heading)}>
@@ -105,8 +108,13 @@ export function TarsAwaySummaryCard({ summary, onOpenSide, onGoTo, onJump, onDis
       </div>
       <Button type="button" variant="ghost" size="2xs" xstyle={styles.dismiss} data-tars-away-dismiss="" onClick={onDismiss}>{t("shell:tars.away.dismiss")}</Button>
     </div>
+    {mixed ? <div className={sx(styles.footer)}>
+      <Button type="button" variant="secondary" size="xs" data-tars-away-focus="" onClick={() => setFocus(value => !value)}>
+        {t(focus ? "shell:tars.tray.showAllUpdates" : "shell:tars.tray.awayFocus")}
+      </Button>
+    </div> : null}
     <ul className={sx(styles.groups)}>
-      {summary.groups.map((group) => <li key={group.kind} className={sx(styles.group)} data-tars-away-group={group.kind} data-tars-away-count={group.count}>
+      {(mixed && focus ? urgent : summary.groups).map((group) => <li key={group.kind} className={sx(styles.group)} data-tars-away-group={group.kind} data-tars-away-count={group.count}>
         <span className={sx(styles.markSlot)}><TarsRecordMark state={GROUP_MARK[group.kind].state} icon={GROUP_MARK[group.kind].icon} /></span>
         <p className={sx(styles.count)}>{t(`shell:tars.away.group.${group.kind}`, { count: group.count })}</p>
         <ul className={sx(styles.items)}>

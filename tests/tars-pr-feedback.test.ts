@@ -142,3 +142,16 @@ test("a busy responsibility leaves new review feedback unread until it can conti
   f.responsibilities.patch(f.get().id, f.get().revision, { state: "completed" }, f.now());
   await f.poll(); expect(f.admit().created).toBe(1);
 });
+
+test("a failed review assessment releases its reservation once without reissuing the same event", async () => {
+  const f = fixture();
+  f.review("r1"); await f.poll(); f.admit();
+  const message = f.conversations.list(50)[0]!;
+  const fail = () => f.conversations.fail(message.id, message.revision, "Unavailable", f.now(), "reasoningFailed");
+  fail();
+  expect(f.get().publication?.watch?.reviewRounds).toBe(0);
+  expect(f.responsibilities.snapshot().responsibilities[0]?.failedFollowUpId).toBe(message.id);
+  expect(fail).toThrow();
+  expect(f.admit().created).toBe(0);
+  expect(f.get().publication?.watch?.reviewRounds).toBe(0);
+});
