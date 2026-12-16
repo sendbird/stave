@@ -1,4 +1,4 @@
-import { Textarea } from "@/components/ui/textarea";
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import { useReviewSend } from "./useReviewSend";
 import { i18n, useTranslation } from "@/i18n";
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
@@ -163,7 +163,7 @@ function StageDecisions(props: DecisionProps & { scope: Extract<ReviewScope, { k
           }}
         >
           <label htmlFor={feedbackId} className={sx(styles.note)}>{i18n.t("review:decisions.stage.feedbackLabel")}</label>
-          <Textarea id={feedbackId} value={feedback} maxLength={AGENT_RUN_LIMITS.maxFeedbackChars} rows={3} autoFocus onChange={(event) => setFeedback(event.target.value)} />
+          <PromptTextarea controlOnly id={feedbackId} value={feedback} maxLength={AGENT_RUN_LIMITS.maxFeedbackChars} rows={3} autoFocus onChange={(event) => setFeedback(event.target.value)} />
           <div className={sx(styles.feedbackActions)}>
             <Button type="button" size="sm" variant="quiet" onClick={() => setAsking(false)}>{i18n.t("review:decisions.stage.cancel")}</Button>
             <Button type="submit" size="sm" disabled={busy || !feedback.trim()}>{i18n.t("review:decisions.stage.send")}</Button>

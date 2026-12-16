@@ -1,4 +1,4 @@
-import { Textarea } from "@/components/ui/textarea";
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import { i18n, useTranslation, Trans } from "@/i18n";
 import { ArrowRight, CornerDownRight, ListPlus, Pause, Square, UserRoundCheck, X } from "lucide-react";
 import {
@@ -830,7 +830,7 @@ function LocalTaskControls(args: BridgeTaskControlPanelProps & { expectedIdentit
             {followUp ? args.followUpTurnId === "idle" ? tI18n("bridge:bridge.continue") : tI18n("bridge:bridge.followUp") : tI18n("bridge:bridgeTaskControlPanel.quickReply")}</label>
           {!followUp && <p className={sx(styles.replyHint)}>
             {tI18n("bridge:bridgeTaskControlPanel.steerChangesTheActiveTurnNowQueue")}</p>}
-          <Textarea
+          <PromptTextarea controlOnly
             id={`${panelId}-quick-reply`}
             value={reply}
             disabled={busyAction != null}
