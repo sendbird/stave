@@ -7,19 +7,24 @@ import { useAppStore } from "@/store/app.store";
 
 /** Replace the renderer mirror only after the host has committed its registry. */
 export async function refreshWorkspaceCleanupRegistry(store: Pick<typeof useAppStore, "getState" | "setState"> = useAppStore, options: {preserveActiveWorkspace?:boolean} = {}) {
+  const pinsAtRequest = store.getState().settings.sidebarPinnedWorkspaceIds;
+  const pendingAtRequest = getPendingWorkspaceCheckouts();
   const registry = await loadRepositoryRegistryState();
   const repositories = normalizeRecentRepositoryStates({ repositories: registry.repositories as RecentRepositoryState[] });
   const state = store.getState();
   const current = repositories.find((repository) => repository.repositoryPath === state.repositoryPath);
   archivedWorktreePaths.clear();
-  // The host registry excludes archived and deleted workspaces. Browser fallback
-  // and in-flight checkout registrations cannot establish a removal.
+  // Only use the registry to reconcile the pins observed at request start.
+  // A pin change while the read was pending may describe a newer registration.
   const retainedIds = new Set(repositories.flatMap((repository) => repository.workspaces.map((workspace) => workspace.id)));
+  for (const id of pendingAtRequest) retainedIds.add(id);
   for (const id of getPendingWorkspaceCheckouts()) retainedIds.add(id);
   const persistence = window.api?.persistence;
   const hasRegistry = persistence?.listWorkspaces && persistence.loadWorkspace &&
     persistence.upsertWorkspace && persistence.loadRepositoryRegistry;
-  const removedPins = new Set(hasRegistry ? state.settings.sidebarPinnedWorkspaceIds.filter((id) => !retainedIds.has(id)) : []);
+  const removedPins = new Set(hasRegistry && state.settings.sidebarPinnedWorkspaceIds === pinsAtRequest
+    ? pinsAtRequest.filter((id) => !retainedIds.has(id))
+    : []);
   store.setState({
     ...forgetWorkspacePins(state.settings, removedPins),
     recentRepositories: repositories,

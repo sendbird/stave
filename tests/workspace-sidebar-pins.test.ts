@@ -3,6 +3,9 @@ import {
   orderSidebarRepositoriesByPins,
   type RepositorySidebarCollapsedRepositoryView,
 } from "@/components/layout/RepositoryWorkspaceSidebar.utils";
+import { runWorkspaceCleanupAction } from "@/lib/workspace-cleanup-activity";
+import type { WorkspaceCleanupApi } from "@/lib/workspace-cleanup-contract";
+import { useAppStore } from "@/store/app.store";
 import { defaultSettings } from "@/store/app-settings";
 import type { AppState } from "@/store/app-store.types";
 import { refreshWorkspaceCleanupRegistry } from "@/store/workspace-cleanup-sync";
@@ -78,5 +81,58 @@ test("cleanup clears a removed pin, and restoring that workspace leaves it unpin
   } finally {
     if (previousWindow) Object.defineProperty(globalThis, "window", previousWindow);
     else Reflect.deleteProperty(globalThis, "window");
+  }
+});
+
+test("a registry request cannot remove a workspace pin created while the read is pending", async () => {
+  let state = {
+    settings: { ...defaultSettings, sidebarPinnedWorkspaceIds: ["kept"] },
+    repositoryPath: null,
+  } as AppState;
+  const store = {
+    getState: () => state,
+    setState: (patch: Partial<AppState>) => { state = { ...state, ...patch }; },
+  };
+  const response = Promise.withResolvers<{ ok: boolean; repositories: RepositorySidebarCollapsedRepositoryView[] }>();
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: { api: { persistence: {
+      listWorkspaces: async () => ({ ok: true, rows: [] }),
+      loadWorkspace: async () => ({ ok: true, snapshot: null }),
+      upsertWorkspace: async () => ({ ok: true }),
+      loadRepositoryRegistry: () => response.promise,
+    } } },
+  });
+  try {
+    const refresh = refreshWorkspaceCleanupRegistry(store);
+    state = { ...state, settings: { ...state.settings, sidebarPinnedWorkspaceIds: ["kept", "new"] } };
+    response.resolve({ ok: true, repositories: [repository("a", ["kept"])] });
+    await refresh;
+    expect(state.settings.sidebarPinnedWorkspaceIds).toEqual(["kept", "new"]);
+  } finally {
+    if (previousWindow) Object.defineProperty(globalThis, "window", previousWindow);
+    else Reflect.deleteProperty(globalThis, "window");
+  }
+});
+
+test("acknowledged archive clears the pin even if the registry refresh fails until undo", async () => {
+  const originalSettings = useAppStore.getState().settings;
+  useAppStore.setState({ settings: { ...originalSettings, sidebarPinnedWorkspaceIds: ["archived", "kept"] } });
+  const target = { workspaceId: "archived", repositoryPath: "/tmp/a" };
+  let succeeds = false;
+  const api = {
+    act: async ({ workspaceId, action }) => ({ ok: succeeds, workspaceId, action, reason: null }),
+  } satisfies Pick<WorkspaceCleanupApi, "act">;
+  try {
+    await runWorkspaceCleanupAction(api, { ...target, action: "archive" });
+    expect(useAppStore.getState().settings.sidebarPinnedWorkspaceIds).toEqual(["archived", "kept"]);
+    succeeds = true;
+    await runWorkspaceCleanupAction(api, { ...target, action: "archive" });
+    // Undo is available even when the registry cannot be read between actions.
+    await runWorkspaceCleanupAction(api, { ...target, action: "restore" });
+    expect(useAppStore.getState().settings.sidebarPinnedWorkspaceIds).toEqual(["kept"]);
+  } finally {
+    useAppStore.setState({ settings: originalSettings });
   }
 });
