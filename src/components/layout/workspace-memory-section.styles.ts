@@ -112,7 +112,7 @@ export const workspaceMemorySectionStyles = stylex.create({
   },
   fieldLabel: {
     display: "block",
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],
   },
   fieldTextarea: {

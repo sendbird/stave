@@ -8,7 +8,7 @@ export const envEditorStyles = stylex.create({
     gap: vars["--aui-space-8"],
   },
   label: {
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],
     color: vars["--aui-color-text"],
   },

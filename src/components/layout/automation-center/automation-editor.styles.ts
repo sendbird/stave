@@ -36,7 +36,7 @@ export const editorStyles = stylex.create({
   formLabel: { display: "grid", gap: 6 },
   formLabelText: {
     color: vars["--aui-color-text"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],
   },
   formLabelDescription: {
