@@ -330,10 +330,6 @@ export function createAppStorePersistenceOptions() {
           appShellMode?: unknown;
         }
       ).appShellMode;
-      // temporary-migration: strip-task-checkpoints
-      // Turn snapshots replaced the per-task HEAD checkpoint; drop the saved map.
-      delete (state as AppState & { taskCheckpointById?: unknown }).taskCheckpointById;
-      // end temporary-migration: strip-task-checkpoints
       // Migrate legacy fastModeVisible → per-provider fields.
       const raw = state.settings as any;
       state.settings.craneConnector = normalizeCraneConnectorSettings(

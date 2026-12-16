@@ -10,6 +10,8 @@ Stave is a desktop AI coding workspace for Claude, Codex, Cursor Agent, Kiro CLI
 
 ## Install the App on macOS
 
+**Before upgrading to 0.38.0**, if you used Tars schedules in 0.35.2 or earlier and skipped the intervening releases, open Tars in each affected profile with [0.37.4](https://github.com/sendbird/stave/releases/tag/v0.37.4) first. Confirm that the conversation loads before updating. Version 0.38.0 no longer converts old schedule actions. A conversation that still contains them may fail to open.
+
 The packaged macOS install flow uses GitHub CLI authentication:
 
 ```bash

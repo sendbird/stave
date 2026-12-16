@@ -60,9 +60,6 @@ export class ContentSearchStore {
     // Stored triggers must work on every connection, including older builds.
     const triggers=db.prepare("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'content_search_%'").all() as {name:string}[];
     for(const {name} of triggers) db.exec(`DROP TRIGGER "${name.replaceAll('"','""')}"`);
-    // temporary-migration: retire-message-search-index
-    db.exec("DROP TABLE IF EXISTS content_search_fts; DROP INDEX IF EXISTS content_search_scan");
-    // end temporary-migration: retire-message-search-index
     const version=(db.prepare("SELECT extractor_version FROM content_search_migration WHERE id=1").get() as {extractor_version:number}).extractor_version;
     if(version!==CONTENT_SEARCH_EXTRACTOR_VERSION) db.transaction(()=>{
       db.exec("DELETE FROM content_search_documents; DROP TABLE IF EXISTS content_search_tasks_fts; DROP TABLE IF EXISTS content_search_tasks; DROP TABLE IF EXISTS content_search_dirty_tasks");

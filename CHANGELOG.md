@@ -1,3 +1,18 @@
+## [0.38.0](https://github.com/sendbird/stave/compare/v0.37.4...v0.38.0) (2026-12-16)
+
+**Before upgrading to 0.38.0**, if you used Tars schedules in 0.35.2 or earlier and skipped the intervening releases, open Tars in each affected profile with [0.37.4](https://github.com/sendbird/stave/releases/tag/v0.37.4) first. Confirm that the conversation loads before updating. Version 0.38.0 no longer converts old schedule actions. A conversation that still contains them may fail to open.
+
+### Changes
+
+- Coordinate independent Tars tasks in parallel. Dependent work waits for completion and, when files are required, a verified merge.
+- Find requests, active work and results in the Work tray. Open the timeline for recent activity and review changes alongside your notes.
+- Recover queued messages, handoffs and follow-ups after a restart with checks against the task and run receiving them.
+- Pin workspaces in the repository sidebar and reach them first from the collapsed rail.
+- Keep chat trace details legible while the active action label shimmers.
+- Retire the old Tars schedule conversion and cleanup of unused search indexes and task checkpoints. Skipped cleanup can leave unused data on disk.
+
+References: [#1186](https://github.com/sendbird/stave/pull/1186), [#1187](https://github.com/sendbird/stave/pull/1187), [#1188](https://github.com/sendbird/stave/pull/1188)
+
 ## [0.37.4](https://github.com/sendbird/stave/compare/v0.37.3...v0.37.4) (2026-12-15)
 
 ### Changes
