@@ -523,7 +523,7 @@ export function createHostTarsRuntime(args: {
       // A paused run, or a stage that cannot take a reply now (waiting for sign-off), keeps it queued.
       if (!aggregate || latest.state !== "running" || !["running", "blocked", "stuck"].includes(currentStageRecord(aggregate).status)) return "busy";
       // Started as the turn the delivery saved, so the run's record of that turn says whether it reached the task.
-      if (pinned) await validateScope({ ...row, workspaceId: row.executionWorkspaceId! });
+      if (admission.refs) await validateScope({ ...row, workspaceId: row.executionWorkspaceId! });
       const fileContexts = admission.refs ? await readTarsSavedMarkdown(row, admission.refs) : undefined;
       await args.agentRuns.replyAsUser({ agentRunId: latest.id, prompt: text, turnId, fileContexts }, (run) => {
         admission.assertAdmitted();

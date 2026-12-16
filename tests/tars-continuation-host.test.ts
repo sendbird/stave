@@ -156,6 +156,10 @@ test("actual host continuation reuses execution identity, persists a separate wo
     owned = persistence.tars.patch(owned.id, owned.revision, { state: "running", agentRunId: id }, now);
     const say = () => ports.respondTask(owned, { operation: "message", input: { text: "Review the result." } });
     await say();
+    // Queued text has no file references, but must still pass the delivery guard before dispatch.
+    db.prepare("UPDATE agent_run_stages SET status = 'running' WHERE agent_run_id = ? AND stage_id = ?").run(id, next.workflow.stages[0].id);
+    let checked = 0;
+    const delivered = await ports.deliverMessage(owned, "Check the result", "queued-turn", { assertAdmitted() { checked++; } });
     beforeAdmission = () => {
       const later = new Date(Date.parse(now) + 10000);
       persistence.agentRuns.apply(cancelAgentRun({ aggregate: persistence.agentRuns.getAggregate(id), now: later }), later);
@@ -168,7 +172,7 @@ test("actual host continuation reuses execution identity, persists a separate wo
     };
     let replyRefusal;
     try { await say(); } catch (error) { if (error.name !== "TarsOwnershipLostError") throw error; replyRefusal = error.name; }
-    console.log(JSON.stringify({ replyRefusal, results, id, replay, starts, next, inaccessible, expectedTurn, beforeStart, raceRefused, startsBeforeActual, reconciled, stagePrompt, agentPrompt, savedAssignmentText: savedAssignment.assignment, original: persistence.agentRuns.getAgentRun("old-success"),
+    console.log(JSON.stringify({ delivered, checked, replyRefusal, results, id, replay, starts, next, inaccessible, expectedTurn, beforeStart, raceRefused, startsBeforeActual, reconciled, stagePrompt, agentPrompt, savedAssignmentText: savedAssignment.assignment, original: persistence.agentRuns.getAgentRun("old-success"),
       artifact: readFileSync(path.join(directory, "artifact.txt"), "utf8") }));
     db.close(); rmSync(directory, { recursive: true, force: true });
   `;
@@ -176,6 +180,8 @@ test("actual host continuation reuses execution identity, persists a separate wo
   expect(result.exitCode, result.stderr.toString()).toBe(0);
   const output = JSON.parse(result.stdout.toString());
   expect(output.results).toEqual([{ refused: ["TarsRunRefusedError", "missing", "archived", "repository", "detached", "branch", "owner"], busy: "busy" }, { refused: ["TarsRunRefusedError", "missing", "archived", "repository", "detached", "branch", "owner"], busy: "busy" }]);
+  expect(output.delivered).toBe("sent");
+  expect(output.checked).toBeGreaterThan(0);
   expect(output.replyRefusal).toBe("TarsOwnershipLostError");
   expect(output.starts).toBe(1); expect(output.id).toBe(output.replay);
   expect(output.beforeStart).toBeNull(); expect(output.raceRefused).toBe(true); expect(output.startsBeforeActual).toBe(0);

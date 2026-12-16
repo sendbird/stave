@@ -246,7 +246,10 @@ async function bridge(page: Page, testInfo: TestInfo, name: string) {
   await page.waitForTimeout(3_000);
   const text = await page.locator("body").innerText().catch(() => "");
   // Bridge keeps one row per fact: a run's own blocked row stands for a Tars blocked row of the same task.
-  const result = { ownerLabels: await page.locator("[data-tars-owner]").count(), actionRequired: Number(text.match(/(\d+) waiting on you/)?.[1] ?? 0),
+  const attention = page.locator('[data-bridge-filter="attention"]');
+  await expect(attention).toHaveText(/Attention\s*\d+$/);
+  const result = { ownerLabels: await page.locator('[data-bridge-row][data-bridge-source="task"]').getByText("Tars", { exact: true }).count(),
+    actionRequired: Number((await attention.innerText()).match(/\d+$/)?.[0] ?? Number.NaN),
     tarsDecisionRows: (text.match(/Tars decision/g) ?? []).length, tarsBlockedRows: (text.match(/Tars blocked/g) ?? []).length };
   await page.screenshot({ path: testInfo.outputPath(`${name}-bridge.png`) });
   return result;

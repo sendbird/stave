@@ -2335,7 +2335,7 @@ Tars's next decision, without a restart.
 | --- | --- | --- |
 | Start requested work, reorder the queue, start queued work now | Confirm | Immediate |
 | Resume, retry a stage, instruct Tars's own run, request changes | Confirm | Immediate, including automatic follow-ups |
-| Publish a verified `resultReady` execution whose original goal is a PR or merge | Confirm | Push the verified commit to the execution branch and open a **draft** PR |
+| Publish a verified `resultReady` execution whose original goal is a PR or merge | Confirm | Push the verified commit to the execution branch and open a PR ready for review |
 | Publish other eligible results | Confirm | Confirm: "Open a PR?" |
 | Merge the pull request Tars published, or turn on its auto-merge, when you ask | Confirm | Immediate, under the host's merge checks |
 | Merge proposed by an automatic follow-up | Confirm | Confirm |
