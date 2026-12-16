@@ -1,4 +1,4 @@
-import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
+import { Textarea } from "@/components/ui/textarea";
 import { i18n, useTranslation } from "@/i18n";
 import {
   ArrowRight,
@@ -168,7 +168,7 @@ export function DelegatedTaskRowActions(
           <label htmlFor={composerId} className={sx(styles.composerLabel)}>
             {copy.label}
           </label>
-          <PromptTextarea controlOnly
+          <Textarea
             id={composerId}
             autoFocus
             value={prompt}

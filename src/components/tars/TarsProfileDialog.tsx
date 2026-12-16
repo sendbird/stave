@@ -5,7 +5,7 @@ import { Select } from "@/components/aui/components/Select";
 import { sx } from "@/components/aui/utils/stylex";
 import { ModelSelector, buildAutoModelSelectorOption, buildModelEnrichmentFromCatalogs, buildModelSelectorOptions, buildModelSelectorValue } from "@/components/ai-elements/model-selector";
 import { Button, Input } from "@/components/ui";
-import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
+import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useProviderModelCatalogs } from "@/lib/providers/use-provider-model-catalogs";
 import { TARS_AUTONOMY_LEVELS, TARS_DEFAULT_AUTONOMY, TarsAutonomyLevelSchema, type TarsAutonomyLevel } from "@/lib/tars/autonomy";
@@ -65,7 +65,7 @@ export function TarsProfileFields({ draft, nameMaxLength = TARS_PROFILE_NAME_MAX
         data-tars-profile-purpose="" onChange={(event) => onChange({ ...draft, purpose: event.target.value })} /></label>
     <div className={sx(base.field)}>
       <label htmlFor={instructionsId}>{t("shell:tars.profiles.dialog.instructions")}</label>
-      <PromptTextarea controlOnly id={instructionsId} value={draft.instructions} maxLength={TARS_PROFILE_INSTRUCTIONS_MAX_CHARS} rows={6} disabled={disabled} data-tars-profile-instructions=""
+      <Textarea id={instructionsId} value={draft.instructions} maxLength={TARS_PROFILE_INSTRUCTIONS_MAX_CHARS} rows={6} disabled={disabled} data-tars-profile-instructions=""
         onChange={(event) => onChange({ ...draft, instructions: event.target.value })} />
       <p className={sx(styles.hint)}>{t("shell:tars.profiles.dialog.instructionsHint")}</p>
     </div>

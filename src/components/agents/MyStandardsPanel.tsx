@@ -1,4 +1,4 @@
-import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
+import { Textarea } from "@/components/aui/components/Textarea";
 import { i18n, useTranslation } from "@/i18n";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/aui/components/Button";
@@ -37,7 +37,7 @@ export function MyStandardsPanel() {
             {i18n.t(saved.enabled ? "agents:myStandardsPanel.myStandardsPanel5" : "agents:myStandardsPanel.myStandardsPanel6")}
           </p>
         </div>
-        <PromptTextarea
+        <Textarea
           size="sm"
           aria-label={i18n.t("agents:myStandardsPanel.ariaLabel2")}
           placeholder={i18n.t("agents:myStandardsPanel.placeholder")}

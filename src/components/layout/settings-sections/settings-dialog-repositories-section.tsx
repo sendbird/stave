@@ -345,7 +345,6 @@ function RepositorySettingsPanel(args: {
           description={t("settings:repositoriesSection.settings.instructions.description")}
         >
           <DraftTextarea
-            prompt
             xstyle={styles.textarea140}
             value={repositoryBasePrompt}
             onCommit={(nextValue) =>
@@ -381,7 +380,6 @@ function RepositorySettingsPanel(args: {
           description={t("settings:repositoriesSection.settings.kickoffBranchNaming.description")}
         >
           <DraftTextarea
-            prompt
             xstyle={styles.textarea110}
             value={kickoffBranchNamingRule}
             onCommit={(nextValue) =>

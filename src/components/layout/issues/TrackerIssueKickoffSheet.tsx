@@ -1,4 +1,4 @@
-import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
+import { Textarea } from "@/components/ui/textarea";
 import { i18n, useTranslation } from "@/i18n";
 import { ExternalLink, RotateCcw, ShieldCheck } from "lucide-react";
 
@@ -158,7 +158,7 @@ export function TrackerIssueKickoffSheet(props: TrackerIssueKickoffSheetProps) {
                 <RotateCcw className={sx(taskLayoutStyles.icon12)} />
                 {tI18n("issues:trackerIssueKickoffSheet.resetToTicket")}</Button>
             </div>
-            <PromptTextarea controlOnly
+            <Textarea
               id={`${ID_PREFIX}-instruction`}
               value={draft.instruction}
               onChange={(event) => draft.setInstruction(event.target.value)}

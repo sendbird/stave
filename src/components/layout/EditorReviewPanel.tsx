@@ -1,4 +1,4 @@
-import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
+import { Textarea } from "@/components/ui/textarea";
 import { i18n, useTranslation } from "@/i18n";
 import { MessageSquarePlus, Trash2, X } from "lucide-react";
 import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from "react";
@@ -170,7 +170,7 @@ export function EditorReviewPanel(args: {
 
       {args.draft ? (
         <div className={sx(styles.draft)}>
-          <PromptTextarea controlOnly
+          <Textarea
             ref={draftInputRef}
             value={args.draft.body}
             onChange={(event) => args.onDraftBodyChange(event.target.value)}

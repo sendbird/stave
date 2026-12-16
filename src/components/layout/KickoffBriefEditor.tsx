@@ -1,4 +1,4 @@
-import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
+import { Textarea } from "@/components/ui/textarea";
 import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "@/i18n";
@@ -53,7 +53,7 @@ export function KickoffBriefEditor({
             {Object.entries(BRIEF_LABEL_KEYS).map(([key, label]) => (
               <label key={key} className={sx(kickoffStyles.labeledField)}>
                 {tI18n(label)}
-                <PromptTextarea controlOnly
+                <Textarea
                   value={(draft.brief?.[key as keyof KickoffBrief] ?? []).join(
                     "\n",
                   )}
@@ -83,7 +83,7 @@ export function KickoffBriefEditor({
           />
         </AccordionTrigger>
         <AccordionContent xstyle={kickoffStyles.briefPanel}>
-          <PromptTextarea controlOnly
+          <Textarea
             readOnly
             aria-label={tI18n("kickoff:kickoffBriefEditor.fullFirstTaskPrompt")}
             value={buildKickoffFirstTaskPrompt(draft, extraInstructions)}

@@ -5,7 +5,7 @@ import { Select } from "@/components/aui/components/Select";
 import { Tabs } from "@/components/aui/components/Tabs";
 import { tarsSettingsStyles as layout } from "./tars-settings.styles";
 import { Button, Input } from "@/components/ui";
-import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
+import { Textarea } from "@/components/ui/textarea";
 import { sx } from "@/components/aui/utils/stylex";
 import { ModelSelector, buildAutoModelSelectorOption, buildModelSelectorOptions, buildModelSelectorValue, buildModelEnrichmentFromCatalogs } from "@/components/ai-elements/model-selector";
 import { SearchablePicker } from "@/components/layout/settings-searchable-picker";
@@ -101,7 +101,7 @@ export function TarsSettings({ identity, initial, busy, view: initialView = null
               {empty || !isDefault ? <Button type="button" variant="ghost" size="2xs" disabled={busy} data-tars-instructions-default={empty ? "use" : "reset"}
                 onClick={() => setInstructions(defaultInstructions)}>{t(empty ? "shell:tars.instructionsUseDefault" : "shell:tars.instructionsResetDefault")}</Button> : null}
             </div>
-            <PromptTextarea controlOnly id={instructionsId} value={instructions} placeholder={defaultInstructions} maxLength={8000} rows={6} disabled={busy} onChange={(event) => setInstructions(event.target.value)} />
+            <Textarea id={instructionsId} value={instructions} placeholder={defaultInstructions} maxLength={8000} rows={6} disabled={busy} onChange={(event) => setInstructions(event.target.value)} />
           </div>
           {empty ? <p className={sx(styles.text)}>{t("shell:tars.instructionsEmptyHint")}</p> : null}
           <p className={sx(styles.text)}>{t("shell:tars.instructionsHint")}</p>

@@ -1,4 +1,4 @@
-import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
+import { Textarea } from "@/components/ui/textarea";
 import { formatAutomationCadence, formatAutomationSchedule, formatAutomationRuntimePermissions, formatAutomationWeekday, getAutomationCadencePresetKeys, getAutomationPermissionModeKeys } from "@/lib/automation-presentation";
 import { i18n, useTranslation } from "@/i18n";
 import { Button as AuiButton } from "@/components/aui/components/Button";
@@ -764,7 +764,7 @@ export function AutomationEditor(props: {
               label={tI18n("automation:automationEditor.instructions")}
               description={tI18n("automation:automationEditor.theCompletePromptSentOnEveryRun")}
             >
-              <PromptTextarea controlOnly
+              <Textarea
                 value={props.draft.prompt}
                 onChange={(event) =>
                   props.onDraftChange({

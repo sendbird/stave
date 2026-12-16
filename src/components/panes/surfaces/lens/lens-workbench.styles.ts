@@ -39,7 +39,7 @@ export const workbenchStyles = stylex.create({
     transform: "translateY(-50%)",
     color: vars["--aui-color-text-muted"],
   },
-  searchInput: { height: 28, paddingLeft: 28, fontSize: vars["--aui-font-size-body"] },
+  searchInput: { height: 28, paddingLeft: 28, fontSize: vars["--aui-font-size-caption"] },
   filters: {
     display: "flex",
     alignItems: "center",

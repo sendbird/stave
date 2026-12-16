@@ -181,7 +181,7 @@ export const promptInputStyles = stylex.create({
   inputField: {
     height: 28,
     fontFamily: vars["--aui-font-mono"],
-    fontSize: vars["--aui-font-size-body"],
+    fontSize: vars["--aui-font-size-caption"],
   },
   fullWidth: { width: "100%" },
 

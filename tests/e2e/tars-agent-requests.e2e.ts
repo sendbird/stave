@@ -68,9 +68,11 @@ test("Other answer beside the options sends typed words in place of a picked opt
 });
 
 test("a question without options is answered in a text field, where Enter adds a line", async ({ page }) => {
-  await open(page, "text&lang=en");
+  await open(page, "text&lang=en&messageFontSize=20");
   await expect(card(page)).toHaveAttribute("data-tars-agent-request-kind", "text");
   const field = card(page).locator("[data-tars-agent-request-text]");
+  // An answer typed in the conversation reads at the chat font size, like the composer.
+  await expect(field).toHaveCSS("font-size", "20px");
   await expect(card(page).locator("[data-tars-agent-request-submit]")).toBeDisabled();
   await field.fill("A header row only");
   // Enter adds a line; it never sends.

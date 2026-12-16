@@ -192,7 +192,6 @@ function ReviewTasksCard() {
         description={t("settings:settingsDialogReviewCards.addedToEveryReviewPromptFor", { value1: formatNumber(REVIEW_TASK_INSTRUCTIONS_MAX_CHARS) })}
       >
         <DraftTextarea
-          prompt
           xstyle={styles.promptTextarea}
           value={reviewTask.instructions}
           maxLength={REVIEW_TASK_INSTRUCTIONS_MAX_CHARS}
@@ -205,7 +204,6 @@ function ReviewTasksCard() {
         description={t("settings:reviewCards.tasks.followUp.description")}
       >
         <DraftTextarea
-          prompt
           xstyle={styles.promptTextarea}
           value={reviewTask.followUpPrompt}
           maxLength={REVIEW_FOLLOW_UP_PROMPT_MAX_CHARS}

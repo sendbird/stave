@@ -1,4 +1,4 @@
-import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
+import { Textarea } from "@/components/ui/textarea";
 import { WorkspaceCreationPanel } from "./WorkspaceCreationProgress";
 import { useBackgroundWorkspaceCreation } from "./workspace-creation-background";
 import { i18n, useTranslation } from "@/i18n";
@@ -875,7 +875,7 @@ export function KickoffDialog(props: {
                       {classification.config?.label ?? tI18n("kickoff:kickoffDialog.freeFormPrompt")}
                     </Badge>
                   </div>
-                  <PromptTextarea controlOnly
+                  <Textarea
                     id="kickoff-source"
                     autoFocus
                     value={source}
@@ -1083,7 +1083,7 @@ export function KickoffDialog(props: {
                     </>
                   ) : null}
                   <label className={sx(kickoffStyles.labeledField)}>
-                    {tI18n("kickoff:kickoffDialog.sourceSummary")}<PromptTextarea controlOnly
+                    {tI18n("kickoff:kickoffDialog.sourceSummary")}<Textarea
                       value={draft.sourceSummary}
                       onChange={(event) =>
                         setDraft({
@@ -1214,7 +1214,7 @@ export function KickoffDialog(props: {
                               <label
                                 className={sx(kickoffStyles.labeledFieldTight)}
                               >
-                                {tI18n("kickoff:kickoffDialog.note")}<PromptTextarea controlOnly
+                                {tI18n("kickoff:kickoffDialog.note")}<Textarea
                                   value={entry.note}
                                   onChange={(event) =>
                                     patchPanelEntry(index, {
@@ -1238,7 +1238,7 @@ export function KickoffDialog(props: {
                           >
                             {tI18n("kickoff:kickoffDialog.notes")}</label>
                         </div>
-                        <PromptTextarea controlOnly
+                        <Textarea
                           id="kickoff-notes"
                           value={draft.notes}
                           onChange={(event) =>
@@ -1540,7 +1540,7 @@ export function KickoffDialog(props: {
                     />
                   </label>
                   <label className={sx(kickoffStyles.labeledField)}>
-                    {tI18n("kickoff:kickoffDialog.taskPrompt")}<PromptTextarea controlOnly
+                    {tI18n("kickoff:kickoffDialog.taskPrompt")}<Textarea
                       value={draft.firstTaskPrompt}
                       onChange={(event) =>
                         setDraft({
@@ -1552,7 +1552,7 @@ export function KickoffDialog(props: {
                     />
                   </label>
                   <label className={sx(kickoffStyles.labeledField)}>
-                    {tI18n("kickoff:kickoffDialog.additionalInstructions")}<PromptTextarea controlOnly
+                    {tI18n("kickoff:kickoffDialog.additionalInstructions")}<Textarea
                       value={extraInstructions}
                       onChange={(event) =>
                         setExtraInstructions(event.target.value)
