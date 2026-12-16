@@ -22,41 +22,6 @@
       "tests": ["tests/bridge-names.test.ts"]
     },
     {
-      "id": "retire-message-search-index",
-      "description": "Remove the unused message FTS table and scan index when opening a profile created by the initial content search implementation. Derived documents and the task vocabulary remain supported.",
-      "introducedAfter": "0.35.0",
-      "removeInVersion": "0.38.0",
-      "files": [
-        "electron/persistence/content-search-store.ts"
-      ],
-      "tests": []
-    },
-    {
-      "id": "strip-task-checkpoints",
-      "description": "Turn file snapshots replaced the per-task HEAD checkpoint after 0.35.0. Store rehydration deletes the saved taskCheckpointById map, which is no longer written. At expiry, delete the marked block and the listed test; a profile that skipped these releases keeps an unused key that nothing reads.",
-      "introducedAfter": "0.35.0",
-      "removeInVersion": "0.38.0",
-      "files": [
-        "src/store/app-store-persistence.ts"
-      ],
-      "tests": [
-        "tests/retired-task-checkpoints.test.ts"
-      ]
-    },
-    {
-      "id": "drop-retired-tars-schedule-actions",
-      "description": "Tars schedules were removed after 0.35.2. Opening the Tars conversation retires the schedule actions saved replies carry: each becomes a `retired` position and its receipt is deleted; the reply's words and its other actions stay where they were, so an interrupted reply resumes on the receipts it already had. The action left the conversation contract, so a reply that kept one could not be read and the whole conversation would fail to load. It runs once per profile: the conversion creates the empty marker table tars_schedule_actions_retired in its own transaction, and later opens only look that table up. At expiry, delete the marked blocks and the listed test; a profile that skipped these releases and has such a reply cannot open its Tars conversation. The `retired` position stays in the conversation contract (converted replies carry it), as do the marker table and the tars_schedules, tars_schedule_requests and tars_schedule_runs tables, which nothing reads.",
-      "introducedAfter": "0.35.2",
-      "removeInVersion": "0.38.0",
-      "files": [
-        "electron/persistence/retired-tars-schedule-actions.ts",
-        "electron/persistence/tars-conversation-store.ts"
-      ],
-      "tests": [
-        "tests/retired-tars-schedule-actions.test.ts"
-      ]
-    },
-    {
       "id": "move-tars-identity-name",
       "description": "Move the old Tars settings name to the default profile in the same transaction that consumes it. Upgrades skipping this migration use the profile name already on disk, or the default name if no profile exists.",
       "introducedAfter": "0.36.10",

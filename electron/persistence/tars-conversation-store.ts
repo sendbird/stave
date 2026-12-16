@@ -26,7 +26,6 @@ import { normalizeTarsClearScopes, type TarsClearScope } from "../../src/lib/tar
 import { TarsComposerDraftSchema, type TarsComposerDraft } from "../../src/lib/tars/composer-draft";
 import { TarsChangeSignal, type TarsChangeListener } from "./tars-changes";
 import { readLatestTarsControls, readMovedOnTarsMessages, readSettledTarsTargets } from "./tars-proposals";
-import { dropRetiredTarsScheduleActions } from "./retired-tars-schedule-actions";
 import { TARS_DEFAULT_PROFILE_ID } from "../../src/lib/tars/profile-id";
 import { tarsProfileSettings } from "../../src/lib/tars/profiles";
 import { parseTarsDecisionId, tarsMessageTargets } from "../../src/lib/tars/decisions";
@@ -130,9 +129,6 @@ export class TarsConversationStore {
       );
     `);
     ensureTarsProfileColumn(this.db, "tars_messages");
-    // temporary-migration: drop-retired-tars-schedule-actions
-    dropRetiredTarsScheduleActions(this.db);
-    // end temporary-migration: drop-retired-tars-schedule-actions
     // temporary-migration: bridge-names
     migrateBridgeActions(this.db, hash);
     // end temporary-migration: bridge-names
