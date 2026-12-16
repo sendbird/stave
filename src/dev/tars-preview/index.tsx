@@ -63,6 +63,17 @@ export function TarsPreview() {
     const galleryMode = params.get("gallery") === "true";
     // `tray=true`: work in every tray lane, Bridge rows and agent runs for it, and a delegated flow in the conversation.
     const fixtures = params.get("tray") === "true" || galleryMode ? buildTarsTrayFixtures(new Date(now)) : null;
+    // A long Done lane alongside the regular attention, running and queued cases.
+    if (fixtures && params.get("history") === "true") {
+      const done = fixtures.responsibilities.find(row => row.state === "completed")!;
+      const historySize = params.get("scale") === "true" ? 1000 : 100;
+      for (let index = 1; index <= historySize; index++) {
+        const id = "history-" + index;
+        fixtures.responsibilities.push({ ...done, id, requestId: id, title: "Update guide " + index,
+          repositoryPath: index === 99 ? "/tmp/blue" : "/tmp/green", taskId: "task-" + id,
+          branchName: "feat/guide-" + index, agentRunId: null });
+      }
+    }
     // The run monitor's clock is live: the running stage started a few minutes before this page opened, not on the fixed fixture day.
     if (fixtures) for (const run of Object.values(fixtures.runs)) for (const stage of run.stages) {
       if (stage.status === "running" && !stage.endedAt) stage.startedAt = new Date(Date.now() - 4 * 60_000).toISOString();
@@ -85,6 +96,7 @@ export function TarsPreview() {
       billingRun.agentRun = { ...billingRun.agentRun, updatedAt: ago(5) };
       for (const stage of billingRun.stages) if (stage.status === "running" && !stage.endedAt) stage.startedAt = ago(6);
       if (liveMode === "true") {
+        fixtures.responsibilities.find(row => row.id === "billing")!.completionGoal = "implementation";
         const nowMs = Date.now();
         useAppStore.setState({ providerTurnActivityByTask: { ...useAppStore.getState().providerTurnActivityByTask, "task-billing": {
           turnId: "preview-turn", providerId: "codex", startedAt: nowMs - 5 * 60_000, lastEventAt: nowMs - 3_000, stalledAt: null, pendingInteraction: null,
@@ -94,9 +106,41 @@ export function TarsPreview() {
         } } });
       }
     }
+    if (fixtures && liveMode === "stale" && params.get("mixed") === "true") {
+      const billing = fixtures.responsibilities.find(row => row.id === "billing")!;
+      fixtures.responsibilities.push({ ...billing, id: "earlier", requestId: "request-earlier", title: "Check the earlier task",
+        createdAt: new Date(Date.parse(billing.createdAt) - 60_000).toISOString(), taskId: "task-earlier", agentRunId: "run-earlier" });
+      const earlier = structuredClone(fixtures.runs["run-billing"]!);
+      earlier.agentRun = { ...earlier.agentRun, id: "run-earlier", leadTaskId: "task-earlier", updatedAt: new Date().toISOString() };
+      earlier.events = earlier.events.map(event => ({ ...event, agentRunId: "run-earlier", createdAt: new Date().toISOString() }));
+      fixtures.runs["run-earlier"] = earlier;
+    }
     // `queued=true`: one more piece of work waits at an explicitly configured admission limit.
     if (fixtures && params.get("queued") === "true") fixtures.responsibilities.push({ ...fixtures.responsibilities[1]!, id: "search-index", requestId: "request-search-index",
-      title: "Speed up the search index rebuild", state: "queued", queueWait: { code: "capacity", active: 1, limit: 1 }, priority: 40, branchName: undefined, taskId: null, agentRunId: null, executionWorkspaceId: null });
+      title: "Speed up the search index rebuild", state: "queued", queueWait: { code: "capacity", scope: "global", active: 1, limit: 1 }, priority: 40, branchName: undefined, taskId: null, agentRunId: null, executionWorkspaceId: null });
+    if (fixtures && params.has("ordered")) {
+      const parent = fixtures.responsibilities.find(row => row.id === "billing");
+      const child = fixtures.responsibilities.find(row => row.id === "search-index");
+      if (parent && child) {
+        const status = params.get("ordered");
+        if (status === "cancelled" || status === "blocked" || status === "resultReady") parent.state = status;
+        if (status === "merge") {
+          parent.state = "completed";
+          const title = "Check the exported data for duplicate rows";
+          fixtures.responsibilities.push({ ...parent, id: "check-export", requestId: "check-export", title, state: "running",
+            taskId: "check-export", agentRunId: "check-export", executionWorkspaceId: "check-export" });
+          const done = fixtures.responsibilities.find(row => row.id === "history-100") ?? fixtures.responsibilities.find(row => row.id === "docs")!;
+          done.mergedBase = { branch: "release/exports", commit: "b".repeat(40), inputs: "a".repeat(64) };
+          child.prerequisites = [{ workId: parent.id, needsFiles: true }, { workId: "check-export" }, { workId: done.id }];
+          child.queueWait = { code: "prerequisite", workId: parent.id, title: parent.title, state: parent.state, merge: "waiting",
+            pullRequest: "https://github.com/example/repo/pull/7", others: [{ workId: "check-export", title, state: "running" }],
+            satisfied: [{ workId: done.id, title: done.title, merged: false }] };
+        } else {
+          child.afterWorkId = parent.id;
+          child.queueWait = { code: "prerequisite", workId: parent.id, title: parent.title, state: parent.state };
+        }
+      }
+    }
     // `queue=true`: three more pieces of work wait in the queue, so Do first, Do later and dragging have something to reorder.
     if (fixtures && params.get("queue") === "true") {
       const queued = (id: string, title: string, priority: number, minutes: number) => ({ ...fixtures.responsibilities[1]!, id, requestId: `request-${id}`, title,
@@ -149,6 +193,12 @@ export function TarsPreview() {
     }
     // `followUp=true`: blocked work Tars followed up by itself, waiting work with its next check, and one change past the turn limit.
     const followUp = params.get("followUp") === "true" ? buildTarsFollowUpFixtures(new Date(now), params.get("lang") === "ko") : null;
+    if (followUp && params.get("checkFailed") === "true") {
+      const work = followUp.responsibilities.find(row => row.id === "follow-blocked")!;
+      work.failedFollowUpId = followUp.message.id;
+      work.revision++;
+      followUp.message = { ...followUp.message, state: "failed", reply: null, decision: null, errorCode: "interrupted" };
+    }
     // `days=true`: the gallery's cases spread over the last week up to now, so the transcript's day rules show.
     const spread = galleryMode && params.get("days") === "true";
     const gallery = galleryMode && fixtures && side ? buildTarsGalleryFixtures({ start: new Date(now), korean: params.get("lang") === "ko", tray: fixtures, side,
@@ -185,6 +235,13 @@ export function TarsPreview() {
     const requestMode = params.get("requests");
     if (isTarsAgentRequestPreview(requestMode) && !sessionStorage.getItem(identityKey))
       snapshot = addTarsAgentRequestFixtures(snapshot, requestMode, { start: new Date(now), korean: params.get("lang") === "ko" });
+    if (params.get("scale") === "true" && requestMode === "queue") {
+      const billing = snapshot.responsibilities.find(row => row.id === "requests-billing");
+      const sample = billing?.pendingRequests?.find(request => request.kind === "question");
+      if (billing && sample) billing.pendingRequests = Array.from({ length: 100 }, (_, index) => ({
+        ...sample, summary: "Question " + index, requestId: "preview-question-" + index, ref: "preview-ref-" + index,
+      }));
+    }
     // `requestArrives=approval` (with `requestDelay` ms, default 1500): another work's request arrives while the page is in use.
     const arriving = params.get("requestArrives");
     if (isTarsAgentRequestPreview(arriving)) window.setTimeout(() => {
@@ -213,6 +270,7 @@ export function TarsPreview() {
     const insights = params.get("insights") === "true" ? buildTarsInsightsFixtures({ now: new Date(), korean: params.get("lang") === "ko", responsibilities: snapshot.responsibilities }) : null;
     if (insights && !sessionStorage.getItem(identityKey)) snapshot = { ...snapshot, identity: { ...snapshot.identity, instructions: insights.instructions } };
     let sendFailed = false;
+    let failedAckRead = false;
     const conversationKey = params.has("withdrawal") ? `stave-preview-withdrawal-${params.get("withdrawal")}-${params.get("lang")}` : gallery ? `${galleryKey}-conversation` : "stave-preview-conversation";
     const draftKey = "stave-preview-draft";
     // The preview's host record keeps full attachment snapshots, as the desktop host does; a window reads summaries (`tarsMessageView`).
@@ -225,7 +283,16 @@ export function TarsPreview() {
       ? { settings: null, messages: side.messages, receipts: side.receipts, activity: side.activity, records: [] }
       : fixtures ? { settings: null, messages: [fixtures.message], receipts: [fixtures.receipt], activity: fixtures.activity, records: [] }
         : { settings: null, messages: [], receipts: [], activity: [], records: [] });
+    if (params.has("workGroup") && fixtures && conversation.receipts.length === 1 && fixtures.receipt.action.kind === "delegate") {
+      const action = { ...fixtures.receipt.action, workspaceId: "preview-docs", title: "Review the export guide", outsideProfileScope: true as const };
+      conversation.messages[0]?.decision?.actions.push(action);
+      conversation.receipts.push({ ...fixtures.receipt, action, actionIndex: 1, requestHash: "a".repeat(64), responsibilityId: null, status: "proposed" });
+    }
     if (params.has("withdrawal")) addTarsWithdrawalFixture(snapshot, conversation, now, params.get("lang") === "ko", params.get("capacity") === "true");
+    if (params.get("withdrawal") === "handoff" && fixtures) {
+      const record = conversation.records.find(entry => entry.requestId === "withdraw-request");
+      if (record?.action.kind === "control") record.action.responsibilityId = fixtures.ids.billing;
+    }
     // Bridge's projection is not mounted here: publish its rows as the producer would. Tars rows come from the snapshot
     // through Bridge's own projection, so the tray's "needs you" follows every decision kind; other fixture rows are copied.
     const publishAttention = () => useBridgeAttentionStore.setState({ snapshot: { ...EMPTY_BRIDGE_ATTENTION, queueStatus: "next",
@@ -364,7 +431,12 @@ export function TarsPreview() {
       onChanged: (listener) => { changeListeners.add(listener); return () => { changeListeners.delete(listener); }; },
       reprioritize: async (input) => reprioritize(input),
       ...away?.bridge,
-      get: async () => { syncAway(); reads++; if (params.get("readFailure") === "once" && reads === 2) throw new Error("Preview read failed."); return tarsSnapshotForWindow(structuredClone({ ...snapshot, cleared: clearing.cleared() })); },
+      get: async () => {
+        syncAway();
+        reads++;
+        if (params.get("readFailure") === "offline" || (params.get("readFailure") === "once" && reads === 2)) throw new Error("Preview read failed.");
+        return tarsSnapshotForWindow(structuredClone({ ...snapshot, cleared: clearing.cleared() }));
+      },
       dismissDecision: async ({ decisionId, source }) => {
         const receipt = conversation.receipts.find((entry) => `confirm:${entry.messageId}:${entry.actionIndex}` === decisionId && entry.action.kind === "clear" && entry.status === "proposed");
         if (!receipt) return { answer: null, refusal: "notWaiting" };
@@ -470,7 +542,14 @@ export function TarsPreview() {
         return { status: "generated", requestId: input.requestId, providerId: conversation.settings.providerId, model: conversation.settings.model,
           suggestions: params.get("suggestions") === "empty" ? [] : [{ label: input.language === "ko" ? "지금 확인할 일은?" : "What needs my attention?", prompt: input.language === "ko" ? "지금 내 확인이 필요한 일을 알려 주세요." : "Tell me which work needs my attention right now." }] };
       },
-      getConversation: async () => { syncAway(); return clearing.view(conversationView()); },
+      getConversation: async () => {
+        if (sendFailed && params.has("ackReadFailure") && !failedAckRead) {
+          failedAckRead = true;
+          throw new Error("Preview acknowledgement lookup failed.");
+        }
+        syncAway();
+        return clearing.view(conversationView());
+      },
       configureConversation: async (input) => { conversation.settings = structuredClone(input); saveConversation(); return structuredClone(input); },
       sendMessage: async (input) => {
         if (Object.keys(input).some((key) => !["requestId", "text", "includeWorkingChanges", "attachments", "target"].includes(key)))
@@ -595,6 +674,7 @@ export function TarsPreview() {
         ...Object.entries(gallery?.workspaceNames ?? {}).map(([id, name]) => ({ id, name, updatedAt: now }))], workspacePathById: empty ? {} : { "preview-workspace": "/tmp/preview", ...side?.workspacePaths }, repositoryFiles: empty ? [] : ["src/example.ts"],
       // `insights=true` registers the repositories its views list; `start=true` registers more than the start screen lists.
       recentRepositories: insights?.repositories ?? (!empty && params.get("start") === "true" ? buildTarsStartRepositoryFixtures(now) : []), openFileFromTree: async ({ filePath }) => { document.documentElement.dataset.previewOpenedFile = filePath; } });
+    if (params.get("readFailure") === "offline") publishTarsSnapshot(tarsSnapshotForWindow(structuredClone(snapshot)));
     if (taskRequest) {
       publishTarsSnapshot(tarsSnapshotForWindow(structuredClone(snapshot)));
       useAppStore.getState().closeTars();

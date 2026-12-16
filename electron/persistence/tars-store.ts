@@ -145,6 +145,25 @@ export class TarsStore {
     return this.readResponsibility(this.db.prepare("SELECT body_json FROM tars_responsibilities WHERE id = ?").get(id));
   }
 
+  /** The message transition and round release share this connection's write lock.
+   * Only the original publication may reclaim a reservation, never a later run. */
+  failFollowUp(key: string, messageId: string, now: string) {
+    this.write(() => {
+      const event = this.events.failFollowUp(key, messageId, now);
+      if (!event || (event.kind !== "ciFailed" && event.kind !== "prChangesRequested")) return;
+      const row = this.get(event.responsibilityId);
+      const publication = row?.publication;
+      const watch = publication?.watch;
+      if (!row || !publication || !watch || publication.agentRunId !== event.attempt || row.agentRunId !== event.attempt) return;
+      const review = event.kind === "prChangesRequested";
+      if (review ? watch.feedback?.episode !== event.episode || watch.feedback.headSha !== publication.commit
+        : publication.commit !== event.episode) return;
+      const field = review ? "reviewRounds" : "fixRounds";
+      const reserved = watch[field] ?? 0;
+      if (reserved) this.patch(row.id, row.revision, { publication: { ...publication, watch: { ...watch, [field]: reserved - 1 } } }, now);
+    });
+  }
+
   snapshot(): TarsSnapshot {
     const row = this.db.prepare("SELECT body_json FROM tars_identity WHERE id = 'personal'").get() as StoredRow | undefined;
     if (!row) throw new Error("The personal supervisor identity is missing.");
@@ -152,6 +171,11 @@ export class TarsStore {
     const profile = TarsProfileStore.read(this.db, TARS_DEFAULT_PROFILE_ID);
     const responsibilities = this.db.prepare("SELECT body_json FROM tars_responsibilities ORDER BY priority DESC, created_at ASC, id ASC")
       .all().map((entry) => this.readResponsibility(entry)!);
+    const failures = this.events.currentFailures(responsibilities);
+    for (const row of responsibilities) {
+      const id = failures.get(row.id);
+      if (id) row.failedFollowUpId = id;
+    }
     return {
       identity: TarsIdentitySchema.parse(profile ? { ...identity, name: profile.name } : identity),
       responsibilities,

@@ -171,6 +171,27 @@ describe("tray outputs", () => {
 });
 
 describe("side-view panels", () => {
+  test("the completed run badge distinguishes blocked, manual and pending work", async () => {
+    await applyAppLocale("en");
+    const f = fixtures();
+    for (const [state, detailCode, label] of [
+      ["blocked", "staleVerification", "Verification out of date"],
+      ["blocked", "unverifiedCompletion", "Completion unverified"],
+      ["blocked", "incompleteReport", "Work blocked"],
+      ["completed", "acceptedWithoutVerification", "Accepted without verification"],
+      ["completed", "finishedByUser", "Finished by you"],
+      ["completed", "userRunAfterPublication", "Later run by you"],
+      ["resultReady", undefined, "Result ready"],
+      ["completed", undefined, "Run completed"],
+    ] as const) {
+      const row: TarsResponsibility = { ...f.responsibilities[0]!, state, detailCode };
+      const html = renderToStaticMarkup(createElement(TarsReportPanel, { model: projectTarsReport(row, f.runs["run-checkout"]), row }));
+      expect(html).toContain(label);
+      if (label !== "Run completed") expect(html).not.toContain("Run completed");
+    }
+  });
+
+
   test("the report says when it was frozen, each criterion's status, and evidence by source and revision (ko)", async () => {
     await applyAppLocale("ko");
     const f = fixtures();

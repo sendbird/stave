@@ -205,3 +205,31 @@ test("work paused at the old turn limit before the update is never resumed witho
     expect(f.responsibilities.get(row.id)?.state).toBe("waiting");
   }
 });
+
+test("failed assessment stays visible until an answer for this work without issuing another model turn", async () => {
+  let fail = true;
+  const f = fixture({ duringPlanner: async () => { if (fail) throw new Error("Not logged in."); } });
+  f.service.start();
+  const row = f.responsibility("blocked", { detail: "Stuck." });
+  await f.settle();
+  const failed = f.automatic()[0]!;
+  expect(failed.state).toBe("failed");
+  const current = () => f.responsibilities.snapshot().responsibilities.find(item => item.id === row.id);
+  expect(current()?.failedFollowUpId).toBe(failed.id);
+  expect(eventsOf(f, row.id).some(event => event.status === "failed" && event.messageId === failed.id)).toBe(true);
+  expect(f.responsibilities.events.endedResultsSinceUser(row.id)).toEqual([]);
+  await f.settle();
+  expect(f.planner).toHaveLength(1);
+  fail = false;
+  f.advance(minutes(1));
+  await f.send("Check the other work.");
+  expect(current()?.failedFollowUpId).toBe(failed.id);
+  const updates: string[] = [];
+  const off = f.conversations.onChange(scopes => updates.push(...scopes));
+  f.service.sendMessage({ requestId: "check", text: "Check the status.", target: { responsibilityId: row.id } });
+  await f.service.whenIdle();
+  off();
+  expect(updates).toContain("snapshot");
+  expect(eventsOf(f, row.id).find(event => event.messageId === failed.id)?.status).toBe("superseded");
+  expect(current()?.failedFollowUpId).toBeUndefined();
+});

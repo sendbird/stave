@@ -188,6 +188,15 @@ export async function answerTarsOwnedRequest(args: {
     return result.record.reason === "requestUnavailable" ? { kind: "gone" }
       : { kind: "rejected", record: result.record, reasonKey: tarsControlReasonKey(result.record.reason) };
   } catch (cause) {
+    // A lost response does not mean the action failed. Reconcile with a read only.
+    try {
+      const fresh = await readTarsSnapshot(bridge, { fresh: true });
+      const work = fresh.responsibilities.find(candidate => candidate.id === row.id);
+      if (work && !work.pendingRequests?.some(request => request.ref === args.item.ref && request.kind === kind)) {
+        pendingRequests.delete(key);
+        return { kind: "gone" };
+      }
+    } catch { /* Keep the original failure and retry identity. */ }
     return { kind: "failed", reasonKey: tarsControlFailureKey(cause) };
   }
 }

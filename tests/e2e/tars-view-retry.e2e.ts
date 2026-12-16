@@ -25,10 +25,17 @@ test("retries the same task and workspace after opening fails", async ({ page })
   await page.goto("/?stavePreview=tars&tray=true&cardStates=true");
   const helper = page.locator('[data-tars-card="card-helper"] [data-tars-card-primary="openTask"]');
   await expect(helper).toBeVisible();
+  const chat = page.locator("[data-tars-chat]");
+  const before = await chat.boundingBox();
   await failFirstTaskOpen(page);
   await helper.click();
   const error = page.locator("[data-tars-task-open-error]");
   await expect(error).toContainText("Could not open this task.");
+  expect(await chat.boundingBox()).toEqual(before);
+  const toast = await error.boundingBox();
+  const composer = await page.locator("[data-tars-composer]").boundingBox();
+  expect(toast!.y + toast!.height).toBeLessThanOrEqual(composer!.y + 1);
+  expect(toast!.y).toBeGreaterThan(before!.y + before!.height / 2);
   await error.getByRole("button", { name: "Retry opening task" }).click();
   const target = { taskId: "task-card-helper-child", workspaceId: "exec-card-helper-child", repositoryPath: "/tmp/preview", refreshFromPersistence: true };
   expect(await page.evaluate(() => Reflect.get(window, "tarsOpenAttempts"))).toEqual([target, target]);
@@ -92,7 +99,7 @@ test("default preview work is running and awaiting progress information", async 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/?stavePreview=tars");
   const card = page.locator('[data-tars-card="preview-responsibility"]');
-  await expect(card.locator("[data-tars-card-next] p")).toHaveText("Tars: working — no progress reported yet");
+  await expect(card.locator("[data-tars-card-next] p")).toHaveText("Tars: current progress unconfirmed");
   await card.locator("[data-tars-card-details]").click();
   await expect(card.locator("[data-tars-live-line]")).toHaveText("No progress information yet");
   await expect(card).not.toContainText("The work has not started yet");
@@ -153,3 +160,68 @@ for (const outcome of ["leave", "archive", "delete", "late success"] as const) {
     await expect(error).toHaveCount(0);
   });
 }
+
+test("lost work refresh keeps the draft and blocks controls until an automatic read succeeds", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?stavePreview=tars&tray=true");
+  const card = page.locator('[data-tars-card="migration"]');
+  const handBack = card.locator('[data-tars-card-primary="handBack"]');
+  await expect(handBack).toBeEnabled();
+  const draft = page.locator("[data-prompt-lexical-editor]");
+  await draft.fill("Keep this draft");
+  await page.evaluate(() => {
+    const bridge = window.api!.tars!;
+    const get = bridge.get;
+    bridge.get = async () => {
+      if (!document.body.dataset.recovered) throw new Error("temporary disconnection");
+      return get();
+    };
+    window.dispatchEvent(new Event("focus"));
+  });
+  const notice = page.locator("[data-tars-snapshot-error]");
+  await expect(notice).toContainText("Retrying automatically");
+  await expect(handBack).toBeDisabled();
+  await expect(page.locator('[data-tars-tray-indicator="stale"]')).toBeVisible();
+  await expect(page.locator('[data-tars-card="billing"] [data-tars-card-next] p')).toHaveText("Tars: current progress unconfirmed");
+  await expect(notice.getByRole("button", { name: "Close" })).toHaveCount(0);
+  await page.evaluate(() => { document.body.dataset.recovered = "true"; });
+  await expect(notice).toHaveCount(0, { timeout: 10000 });
+  await expect(handBack).toBeEnabled();
+  await expect(draft).toHaveText("Keep this draft");
+  await expect(card).toHaveAttribute("data-tars-state", "takenOver");
+});
+
+test("a cached approval waits for a current work list and leaves its task accessible", async ({ page }) => {
+  await page.goto("/?stavePreview=tars&requests=approval&lang=en&readFailure=offline");
+  const card = page.locator('[data-tars-agent-request-kind="approval"]');
+  await expect(page.locator('[data-tars-tray-indicator="stale"]')).toBeVisible();
+  await expect(card.locator("[data-tars-agent-request-approve]")).toBeDisabled();
+  await expect(card.locator("[data-tars-agent-request-deny]")).toBeDisabled();
+  await expect(card.getByRole("button", { name: "Open source task" })).toBeEnabled();
+  await card.press("Enter");
+  await expect(card).toBeVisible();
+});
+
+test("a message for cached work stays in the composer without calling the send bridge", async ({ page }) => {
+  await page.goto("/?stavePreview=tars&outputs=true&tray=true&readFailure=offline");
+  await expect(page.locator("[data-tars-snapshot-error]")).toBeVisible();
+  const editor = page.locator("[data-prompt-lexical-editor]");
+  await editor.fill("@checkout");
+  await expect(page.getByRole("option").filter({ hasText: "Show the saved card first" })).toBeVisible();
+  await editor.press("ArrowDown");
+  await editor.press("Enter");
+  await expect(page.locator("[data-tars-work-selection]")).toContainText("Show the saved card first");
+  await page.evaluate(() => {
+    const bridge = window.api!.tars!;
+    const send = bridge.sendMessage!;
+    bridge.sendMessage = async (...args) => {
+      document.body.dataset.sent = "yes";
+      return send(...args);
+    };
+  });
+  await editor.fill("Check the narrow layout");
+  await editor.press("Enter");
+  await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem("stave-preview-draft") ?? "null")?.text)).toBe("Check the narrow layout");
+  await expect(editor).toHaveText("Check the narrow layout");
+  expect(await page.evaluate(() => document.body.dataset.sent)).toBeUndefined();
+});

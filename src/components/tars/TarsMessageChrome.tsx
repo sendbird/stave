@@ -166,8 +166,10 @@ export function TarsMessageStatus({ state, busy, onCancel, inspection }: { state
  * why, the fact that it will not run again by itself, and one way on. An
  * interruption (Stave stopped mid-answer) is a warning; anything else failed.
  */
-export function TarsMessageFailure({ message, onResend }: { message: Pick<TarsMessageView, "error" | "errorCode" | "attachments">; onResend?: () => void }) {
+export function TarsMessageFailure({ message, onResend, onRecheck }: { message: Pick<TarsMessageView, "error" | "errorCode" | "attachments">; onResend?: () => boolean | void; onRecheck?: () => void }) {
   const { t } = useTranslation(["shell"]);
+  const [conflict, setConflict] = useState(false);
+  const hint = t(conflict ? "shell:tars.conversation.failure.draftConflict" : onRecheck ? "shell:tars.conversation.failure.checkHint" : onResend ? "shell:tars.conversation.failure.hintWithResend" : "shell:tars.conversation.failedHint");
   const interrupted = message.errorCode === "interrupted";
   const reason = describeTarsMessageFailure(message);
   return <Banner.Root tone={interrupted ? "warning" : "danger"} role="status" xstyle={styles.notice} data-tars-message-state="failed"
@@ -175,10 +177,12 @@ export function TarsMessageFailure({ message, onResend }: { message: Pick<TarsMe
     <Banner.Title xstyle={styles.noticeTitle}>{t(interrupted ? "shell:tars.conversation.failure.interruptedTitle" : "shell:tars.conversation.failure.title")}</Banner.Title>
     <Banner.Description xstyle={styles.noticeBody}>
       {reason ? <p className={sx(styles.noticeText)} title={reason}>{reason}</p> : null}
-      <p className={sx(styles.noticeText)} title={t(onResend ? "shell:tars.conversation.failure.hintWithResend" : "shell:tars.conversation.failedHint")}>{t(onResend ? "shell:tars.conversation.failure.hintWithResend" : "shell:tars.conversation.failedHint")}</p>
+      <p className={sx(styles.noticeText)} title={hint}>{hint}</p>
       {onResend && message.attachments?.length ? <p className={sx(styles.noticeText)} title={t("shell:tars.conversation.failure.reattach")}>{t("shell:tars.conversation.failure.reattach")}</p> : null}
     </Banner.Description>
-    {onResend ? <Banner.Action><TarsNoticeAction icon={<RotateCcw aria-hidden="true" className={sx(styles.actionIcon)} />} onClick={onResend} data-tars-message-resend="">
+    {onRecheck ? <Banner.Action><TarsNoticeAction onClick={onRecheck} data-tars-message-recheck="">
+      {t("shell:tars.conversation.failure.checkAgain")}</TarsNoticeAction></Banner.Action>
+    : onResend ? <Banner.Action><TarsNoticeAction icon={<RotateCcw aria-hidden="true" className={sx(styles.actionIcon)} />} onClick={() => setConflict(onResend() === false)} data-tars-message-resend="">
       {t("shell:tars.conversation.failure.resend")}</TarsNoticeAction></Banner.Action> : null}
   </Banner.Root>;
 }

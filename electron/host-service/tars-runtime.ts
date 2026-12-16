@@ -1,3 +1,4 @@
+import { assessPrerequisites, mergedInputs, prerequisitesOf } from "./tars-prerequisites";
 import { tarsProfileIdOf } from "../../src/lib/tars/profile-id";
 import type { TarsSavedMarkdown } from "../../src/lib/tars/saved-markdown";
 import { tarsWorkResetPlan } from "../../src/lib/tars/clearing";
@@ -8,7 +9,7 @@ import { canContinueTarsControl, hasEndedTarsExecution, isTarsContinuationContro
 import { randomUUID } from "node:crypto";
 import {
   CreateTarsResponsibilityInputSchema, isTarsRunCommandOperation, isTarsTaskOperation, stampTarsPendingRequests,
-  UpdateTarsIdentityInputSchema, tarsSnapshotForWindow,
+  UpdateTarsIdentityInputSchema, tarsSnapshotForWindow, TARS_ENDS_QUEUED_MESSAGES,
   type TarsDetailCode, type TarsDetailParams, type TarsPendingRequest, type TarsQueueWait, type TarsResponsibility, type TarsResponsibilityPatch, type TarsRunControlOperation,
   type TarsStageWait, type TarsWorkRequest, type TarsContinuation,
 } from "../../src/lib/tars/types";
@@ -59,6 +60,7 @@ export interface TarsRuntimePorts {
   dailyUsageLimit?: (providerId: TarsResponsibility["providerId"]) => string | null;
   store: Pick<TarsStore, "snapshot" | "create" | "patch" | "get" | "updateIdentity" | "recordEvent">;
   validateScope: (row: Pick<TarsResponsibility, "workspaceId" | "repositoryPath">) => Promise<void>;
+  resolveMergedBase?: (row: TarsResponsibility, files: readonly TarsResponsibility[], signal: AbortSignal) => Promise<string>;
   prepareWorkspace: (row: TarsResponsibility, signal?: AbortSignal) => Promise<string>;
   preparationTimeoutMs?: number;
   prepareTask: (row: TarsResponsibility) => Promise<void>;
@@ -112,7 +114,7 @@ export interface TarsRuntimePorts {
    * the user turn `turnId`, after rechecking ownership, once no turn runs and
    * nothing waits there: "busy" when it must wait (it says nothing then).
    */
-  deliverMessage?: (row: TarsResponsibility, text: string, turnId: string, pinned?: { refs: readonly TarsSavedMarkdown[]; assertAdmitted(): void }) => Promise<"sent" | "busy">;
+  deliverMessage?: (row: TarsResponsibility, text: string, turnId: string, admission: { refs?: readonly TarsSavedMarkdown[]; assertAdmitted(): void }) => Promise<"sent" | "busy">;
   /** Reconcile or start one confirmed follow-up after completion, in the existing task only. */
   continueWork?: (row: TarsResponsibility, continuation: TarsContinuation, assertAdmitted?: () => void, savedMarkdown?: readonly TarsSavedMarkdown[]) => Promise<string | "busy">;
   /**
@@ -146,14 +148,6 @@ const OWNED = new Set(["preparing", "running", "waiting", "blocked"]);
  * over, cancelled or paused through Tars is never followed.
  */
 const FOLLOWS = new Set([...OWNED, "resultReady", "completed"]);
-/**
- * Controls that take the work from Tars or end it; a message still open for it
- * (queued, or under way and not confirmed said) is then cancelled with the
- * control. A hand-back ends a takeover: words still kept then were confirmed
- * before it (none are admitted while the user holds the work), so they go too.
- */
-const ENDS_QUEUED_MESSAGES: ReadonlyMap<string, "takenOver" | "ended"> = new Map([
-  ["takeover", "takenOver"], ["handBack", "takenOver"], ["cancel", "ended"], ["acceptCompletion", "ended"]]);
 /**
  * Run commands that start or move the run in the work's task. While the user's
  * own turn runs there they are refused as busy, whoever asks: Tars never acts
@@ -206,26 +200,63 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
    * profile's first, then the global one. Work counts once it runs, is being
    * prepared or was admitted in this pass, so each call sees the starts before it.
    */
-  function capacityWait(row: TarsResponsibility, rows: readonly TarsResponsibility[]): Extract<TarsQueueWait, { code: "capacity" }> | null {
-    const counts = (item: TarsResponsibility) => occupiesSlot(item) || item.state === "queued" && operations.has(item.id);
-    const profileId = tarsProfileIdOf(row);
-    const own = ports.profileLimit?.(profileId) ?? 0;
-    if (own > 0) {
-      const active = rows.filter((item) => tarsProfileIdOf(item) === profileId && counts(item)).length;
-      if (active >= own) return { code: "capacity", active, limit: own };
+  function capacityFor(rows: readonly TarsResponsibility[]) {
+    let active = 0;
+    const counts = new Map<string, number>();
+    const limits = new Map<string, number>();
+    let globalLimit: number | undefined;
+    function reserve(row: TarsResponsibility) {
+      active++;
+      const id = tarsProfileIdOf(row);
+      counts.set(id, (counts.get(id) ?? 0) + 1);
     }
-    const limit = ports.concurrencyLimit?.() ?? 0;
-    if (limit > 0) {
-      const active = rows.filter(counts).length;
-      if (active >= limit) return { code: "capacity", active, limit };
+    for (const row of rows) if (occupiesSlot(row) || row.state === "queued" && operations.has(row.id)) reserve(row);
+    function wait(row: TarsResponsibility): Extract<TarsQueueWait, { code: "capacity" }> | null {
+      const id = tarsProfileIdOf(row);
+      const own = limits.get(id) ?? ports.profileLimit?.(id) ?? 0;
+      limits.set(id, own);
+      const used = counts.get(id) ?? 0;
+      if (own > 0 && used >= own) return { code: "capacity", scope: "profile", active: used, limit: own };
+      globalLimit ??= ports.concurrencyLimit?.() ?? 0;
+      return globalLimit > 0 && active >= globalLimit ? { code: "capacity", scope: "global", active, limit: globalLimit } : null;
     }
-    return null;
+    return { wait, reserve };
+  }
+  type InputView = {
+    byId: ReadonlyMap<string, TarsResponsibility>;
+    open: ReadonlySet<string>;
+    pending?: ReadonlyMap<string, string>;
+  };
+  function inputsOf(row: TarsResponsibility, view?: InputView) {
+    // A saved click fences the parent even before recovery puts it in flight.
+    // Read once per snapshot/tick, but re-read at each live admission boundary.
+    const pending = view ? view.pending : (row.afterWorkId || row.prerequisites) ? ports.controls?.pendingControlHeads() : undefined;
+    return assessPrerequisites(row, id => view ? view.byId.get(id) : ports.store.get(id), parent =>
+      !!pending?.has(parent.id) || inflight.has(parent.id) || !!taskRunToFollow(parent) ||
+      !!(view ? view.open.has(parent.id) : ports.messages?.hasOpenDelivery(parent.id)));
+  }
+  function prerequisite(row: TarsResponsibility, view?: InputView) {
+    return row.state === "queued" && (row.afterWorkId || row.prerequisites) ? inputsOf(row, view).wait : null;
+  }
+  class PrerequisitePending extends Error {}
+  function assertInputs(row: TarsResponsibility) {
+    if (!row.prerequisites && !row.afterWorkId) return;
+    const { wait, files } = inputsOf(row);
+    // Pending controls and deliveries suspend admission. A changed merge proof still needs review.
+    if (wait && (!row.mergedBase || (wait.state === "completed" && !wait.merge))) throw new PrerequisitePending();
+    if (wait || (files.length && mergedInputs(files) !== row.mergedBase?.inputs))
+      throw new TarsDetailError("mergedBaseUnavailable", "A prerequisite changed during preparation.");
   }
   function snapshot() {
     const value = tarsSnapshotForWindow(ports.store.snapshot());
     const open = new Set(ports.messages?.listOpenDeliveryResponsibilityIds() ?? []);
+    const capacity = capacityFor(value.responsibilities);
+    const byId = new Map(value.responsibilities.map(row => [row.id, row]));
+    const pending = value.responsibilities.some(row => row.state === "queued" && (row.afterWorkId || row.prerequisites))
+      ? ports.controls?.pendingControlHeads() : undefined;
+    const view = { byId, open, pending };
     return { ...value, responsibilities: value.responsibilities.map((row) => row.state === "queued" || hasEndedTarsExecution(row) && open.has(row.id)
-      ? { ...row, queueWait: (!occupiesSlot(row) && !operations.has(row.id) ? capacityWait(row, value.responsibilities) : null)
+      ? { ...row, queueWait: prerequisite(row, view) ?? (!occupiesSlot(row) && !operations.has(row.id) ? capacity.wait(row) : null)
         ?? (queueWaits.get(row.id)?.code === "storageBusy" ? { code: "storageBusy" as const } : { code: "unknown" as const }) } : row) };
   }
   function patch(row: TarsResponsibility, raw: TarsResponsibilityPatch, options: { recovered?: boolean } = {}) {
@@ -254,7 +285,7 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
     const unstarted = row.continuation?.previousRunId === row.agentRunId;
     return patch(row, { agentRunId, followedRunId: agentRunId, previousRunIds: [...new Set([...(row.previousRunIds ?? []), row.agentRunId!])],
       ...(unstarted ? { continuation: undefined } : {}),
-      state: "running", detail: null, reverifyAfter: null, activeStage: undefined, pendingRequests: undefined,
+      state: "running", executionPending: false, detail: null, reverifyAfter: null, activeStage: undefined, pendingRequests: undefined,
       stageAsksUser: undefined, stageWait: undefined, observedTurns: undefined, observedStage: undefined, waitingTaskId: undefined });
   }
   /**
@@ -321,21 +352,43 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
       }
       await ports.validateScope({ ...row, workspaceId: row.executionWorkspaceId ?? row.workspaceId });
       if (stopped || held.has(row.id)) return;
+      const { wait, files } = inputsOf(row);
+      if (wait) throw new PrerequisitePending();
+      let mergedBase = row.mergedBase;
+      if (files.length) {
+        const inputs = mergedInputs(files);
+        const failed = new TarsDetailError("mergedBaseUnavailable", "The merged prerequisite could not be verified on the base branch.");
+        const branch = files[0]?.publication?.base;
+        if (!branch || !ports.resolveMergedBase || row.workingChanges?.kind === "snapshot" ||
+            (mergedBase && (mergedBase.inputs !== inputs || mergedBase.branch !== branch))) throw failed;
+        let commit: string;
+        try { commit = await abortable(ports.resolveMergedBase(row, files, controller.signal), controller.signal); }
+        catch { throw failed; }
+        if (stopped || held.has(row.id)) return;
+        if (mergedBase && mergedBase.commit !== commit) throw failed;
+        mergedBase = { branch, commit, inputs };
+        assertInputs({ ...row, mergedBase });
+      }
       const limitReason = ports.dailyUsageLimit?.(row.providerId);
       if (limitReason) throw new TarsDetailError("dailyUsageLimit", limitReason);
-      row = patch(row, { state: "preparing", taskId: row.taskId ?? `tars-${row.id}`, detail: null });
+      row = patch(row, { state: "preparing", taskId: row.taskId ?? `tars-${row.id}`, detail: null, mergedBase });
       if (!row.executionWorkspaceId) {
         const executionWorkspaceId = await abortable(ports.prepareWorkspace(row, controller.signal), controller.signal);
         row = patch(row, { executionWorkspaceId });
       }
       if (stopped || held.has(row.id)) return;
+      assertInputs(row);
       await ports.prepareTask(row);
       if (stopped || held.has(row.id)) return;
       // Task identity was persisted before task/run creation. A lost response must not mint another run.
       const existing = await ports.findRun(row);
       if (stopped || held.has(row.id)) return;
-      if (!existing) row = patch(row, { executionPending: true });
+      if (!existing) {
+        assertInputs(row);
+        row = patch(row, { executionPending: true });
+      }
       const agentRunId = existing ?? await ports.startRun(row, () => {
+        assertInputs(row);
         if (stopped || held.has(row.id)) throw new TarsDetailError("admissionWithdrawn", "Responsibility execution was paused or cancelled before admission.");
       });
       // A run found here was created before a lost acknowledgement: adopt it and record the recovery.
@@ -345,6 +398,10 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
       // A lock wait is not a verdict on the work: leave the row for the next tick,
       // whose reconciliation finds any run created before the wait.
       if (held.has(row.id) || stopped) return;
+      if (error instanceof PrerequisitePending) {
+        if (row.state === "preparing") patch(row, { state: "queued", executionPending: false });
+        return;
+      }
       if (isTarsStorageBusy(error)) { queueWaits.set(row.id, { code: "storageBusy" }); return; }
       blocked(row, error);
     } finally {
@@ -359,6 +416,7 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
       if ((initial.state === "blocked" || initial.state === "preparing") && !initial.agentRunId && initial.taskId && initial.executionWorkspaceId) {
         // A lost start acknowledgement is reconciled only for its own task.
         const agentRunId = await ports.findRun(initial);
+        if (stopped || held.has(initial.id)) return;
         if (agentRunId) initial = patch(initial, { agentRunId, state: "running", detail: null, executionPending: false }, { recovered: true });
         else initial = patch(initial, { executionPending: false });
       }
@@ -367,6 +425,15 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
       if (!initial.agentRunId || !OWNED.has(initial.state)) return;
       const observed = await ports.observe(initial);
       if (stopped || held.has(initial.id)) return;
+      // An observation can span a task turn, helper reads or a remote PR lookup.
+      // Never journal an outcome or ask from a run superseded during those reads.
+      if (observed.state !== "running" || initial.state !== "running" || initial.executionPending ||
+          observed.pendingRequests?.length || observed.activeStage !== initial.activeStage) {
+        // A successful read clears the uncertainty left by a failed observation.
+        // Pending continuation starts are reconciled separately above.
+        const settled = initial.executionPending ? { ...initial, executionPending: false } : initial;
+        if (followTaskRun(settled).agentRunId !== initial.agentRunId) return;
+      }
       // Absent means a plain wait, so a stage that stopped asking clears the mark.
       const { runTurns, runStage, runResult, waitingTaskId, activeStage, pendingRequests, stageWait, ...change } = observed;
       const waiting = observed.state === "waiting";
@@ -384,43 +451,56 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
         observedResult: going ? undefined : runResult,
         waitingTaskId: waiting ? waitingTaskId : undefined }));
     } catch (error) {
-      if (!isTarsStorageBusy(error)) {
-        // The host lost the task; the user took nothing over. It stops with its reason and asks the user,
-        // releases its slot, and is observed again, so a task that comes back continues by itself.
-        if (error instanceof TarsOwnershipLostError) patch(initial, { state: "blocked", executionPending: false, ...tarsDetailFromError(error) });
-        else patch(initial, { state: "blocked", executionPending: true, ...tarsDetailFromError(error) });
-      }
+      if (stopped || held.has(initial.id) || isTarsStorageBusy(error)) return;
+      // The failed read may belong to the previous run too.
+      if (followTaskRun(initial).agentRunId !== initial.agentRunId) return;
+      // Only confirmed loss of the task releases a slot. A previous observation's
+      // questions and stage no longer describe this run until it is read again.
+      patch(initial, { state: "blocked", executionPending: !(error instanceof TarsOwnershipLostError),
+        activeStage: undefined, pendingRequests: undefined, waitingTaskId: undefined,
+        stageAsksUser: undefined, stageWait: undefined, observedTurns: undefined, observedStage: undefined,
+        ...tarsDetailFromError(error) });
     }
   }
   // Unknown outcomes retain one reservation (also after restart), never the whole portfolio.
   const occupiesSlot = (row: TarsResponsibility) => row.state === "running" || row.state === "preparing" ||
     (hasEndedTarsExecution(row) && row.executionPending === true && Boolean(row.continuation)) ||
     (row.state === "blocked" && row.executionPending !== false && Boolean(row.agentRunId || row.taskId && row.executionWorkspaceId));
+  const recovering = new Set<string>();
+  function recoverControls(controls: TarsConversationStore) {
+    const heads = controls.pendingControlHeads();
+    const ready: string[] = [];
+    for (const [id, key] of heads) {
+      if (recovering.size + ready.length >= 32) break;
+      if (!recovering.has(id) && !inflight.has(id)) ready.push(key);
+    }
+    for (const record of controls.getActions(ready)) {
+      if (record.action.kind !== "control" || record.status !== "pending") continue;
+      const action = record.action;
+      const id = action.responsibilityId;
+      recovering.add(id);
+      // act queues on id itself. Track the outer promise separately for drain().
+      void enqueue(`recover:${id}`, async () => {
+        try {
+          await runtime.act({ ...action, ...(record.source === "drag" ? {} : { source: record.source }) },
+            tarsActionLedger(controls, record.requestId, now, parseTarsConfirmationRequestId(record.requestId) ?? undefined, ports.store));
+          requestTick();
+        } finally { recovering.delete(id); }
+      }).catch(error => ports.onError?.(error));
+    }
+    return heads;
+  }
   function tick() {
     if (stopped) return;
-    // Saved clicks precede observation, delivery and new execution, including after a crash.
-    if (ports.controls) {
-      let pending: TarsActionRecord[];
-      try { pending = ports.controls.listPendingControls(); } catch (error) { ports.onError?.(error); return; }
-      if (pending.length) {
-        if (!operations.has("recover-controls")) void enqueue("recover-controls", async () => {
-          let retry = true;
-          for (const record of pending) {
-            if (record.action.kind !== "control") continue;
-            try { await runtime.act({ ...record.action, ...(record.source === "drag" ? {} : { source: record.source }) },tarsActionLedger(ports.controls!, record.requestId, now, parseTarsConfirmationRequestId(record.requestId) ?? undefined, ports.store)); }
-            catch (error) { retry = false; ports.onError?.(error); }
-          }
-          if (retry) requestTick();
-        });
-        return;
-      }
-    }
+    // Saved clicks precede observation, delivery and new execution on their own work.
+    const pending = ports.controls ? recoverControls(ports.controls) : new Map<string, string>();
     const rows = ports.store.snapshot().responsibilities;
     const previousWaits = JSON.stringify([...queueWaits]);
     const open = new Set(ports.messages?.listOpenDeliveryResponsibilityIds() ?? []);
     const queuedIds = new Set(rows.filter((row) => row.state === "queued" || hasEndedTarsExecution(row) && open.has(row.id)).map((row) => row.id));
     for (const id of queueWaits.keys()) if (!queuedIds.has(id)) queueWaits.delete(id);
     for (const row of rows) {
+      if (pending.has(row.id)) continue;
       // A turn the user stopped in the task holds the run only until their next turn there ends.
       if (stoppedInTask(row) && ports.userTurnEndedSince && !operations.has(row.id)) {
         void enqueue(row.id, () => liftTaskStop(row)).catch((error) => ports.onError?.(error));
@@ -437,17 +517,22 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
       });
     }
     // Words kept for a busy task: each work's next one, said on that work's own queue after this tick's observation.
-    deliverQueuedMessages();
+    deliverQueuedMessages(pending);
     const queued = rows.filter((row) => row.state === "queued" || row.state === "preparing" && !row.agentRunId)
       .sort((a, b) => b.priority - a.priority || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+    const capacity = capacityFor(rows);
+    const byId = new Map(rows.map(row => [row.id, row]));
     for (const row of queued) {
-      if (operations.has(row.id) || held.has(row.id)) continue;
+      if (pending.has(row.id) || operations.has(row.id) || held.has(row.id)) continue;
+      if (row.state === "preparing" && pending.size && prerequisitesOf(row).some(edge => pending.has(edge.workId))) continue;
+      if (prerequisite(row, { byId, open, pending })) continue;
       // Each profile fills its own limit; one profile at its limit never holds another's queue.
-      const full = occupiesSlot(row) ? null : capacityWait(row, rows);
+      const full = occupiesSlot(row) ? null : capacity.wait(row);
       if (full) {
         queueWaits.set(row.id, full);
         continue;
       }
+      if (!occupiesSlot(row)) capacity.reserve(row);
       queueWaits.delete(row.id);
       void enqueue(row.id, () => prepare(ports.store.get(row.id)!)).catch((error) => ports.onError?.(error)).finally(() => {
         if (stopped) return;
@@ -467,7 +552,7 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
    * busy work), and each is said on its own work's queue, so one work's slow
    * observation or control never holds back another work's words.
    */
-  function deliverQueuedMessages() {
+  function deliverQueuedMessages(pending: ReadonlyMap<string, string>) {
     const queue = ports.messages;
     if (!queue || !ports.deliverMessage || !ports.hasUserTurn) return;
     for (let page = 0; page < DELIVERY_PAGES_MAX; page++) {
@@ -477,7 +562,7 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
       for (const head of heads) {
         if (head.action.kind !== "control") continue;
         const id = head.action.responsibilityId;
-        if (deliveringWorks.has(id)) continue;
+        if (pending.has(id) || deliveringWorks.has(id)) continue;
         deliveringWorks.add(id);
         // Said inside the work's own queue, so it never overlaps that work's observation, preparation or control.
         void enqueue(id, () => deliverOne(queue, head.requestId)).catch((error) => ports.onError?.(error))
@@ -556,6 +641,14 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
         return;
       }
       const ended = deliveryEnded(row, delivery);
+      const cancelEnded = (reason: TarsControlReason) => {
+        // Ownership is specific to this delivery's run. Later entries may
+        // already target the replacement run in the same work.
+        if (reason === "ownershipLost" && row?.agentRunId && row.agentRunId !== delivery.agentRunId) {
+          move(["queued", "delivering"], { status: "cancelled", reason, error: QUEUED_MESSAGE_CANCELLED });
+          requestTick();
+        } else cancelOpenDeliveries(id, reason);
+      };
       const continuationStarted = row?.continuation?.requestId === requestId &&
         row.agentRunId && row.agentRunId !== row.continuation.previousRunId && !isTarsFollowedRun(row);
       if (continuationStarted) {
@@ -567,20 +660,20 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
             : { status: "cancelled", reason: ended ?? "ended", error: QUEUED_MESSAGE_CANCELLED }) });
           return;
         }
-        if (ended) { cancelOpenDeliveries(id, ended); return; }
+        if (ended) { cancelEnded(ended); return; }
         if (!refs || delivery.status === "queued" || delivery.agentRunId !== row!.agentRunId)
           move(["queued", "delivering"], { ...tarsContinuationDelivery(record!, row!.agentRunId!), continuedFrom: "?" });
         return;
       }
       const assertAdmitted = () => {
         withdrawal.assertAdmitted(requestId);
-        if (refs && (stopped || held.has(id))) throw new TarsRunHeldError("stop pending");
+        if (stopped || held.has(id)) throw new TarsRunHeldError("stop pending");
       };
       // Starting the same scope is recoverable by its saved identity, including a lost run-start acknowledgement.
       if (!ended && ports.continueWork && row && (hasEndedTarsExecution(row) ||
           row.continuation?.requestId === requestId && row.agentRunId === row.continuation.previousRunId)) {
         if (isTarsPublicationUnfinished(row.publication) || held.has(id) || inflight.has(id) || row.state === "paused" || row.state === "takenOver") return;
-        const full = occupiesSlot(row) ? null : capacityWait(row, ports.store.snapshot().responsibilities);
+        const full = occupiesSlot(row) ? null : capacityFor(ports.store.snapshot().responsibilities).wait(row);
         if (full) {
           queueWaits.set(id, full);
           ports.onQueueChanged?.(); return;
@@ -608,7 +701,7 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
           if (result === "busy") { patch(row, { executionPending: false }); return; }
           runId = result;
         } catch (error) {
-          if (withdrawal.requested(requestId) || isTarsStorageBusy(error) || refs && error instanceof TarsRunHeldError) return;
+          if (withdrawal.requested(requestId) || isTarsStorageBusy(error) || error instanceof TarsRunHeldError) return;
           const rejection = tarsControlRejection(error);
           // A prior failed receipt may have rolled back with its reservation release. Reconcile before retaining that slot.
           if (uncertainStart && rejection.reason === "runRefused" && ports.reconcileContinuation) {
@@ -640,12 +733,12 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
         // An unreadable turn leaves it under way: never said twice, never dropped on a guess.
         if (reached === null) return;
         if (reached) { move(["delivering"], { status: "delivered" }); saidDeliveries.delete(requestId); }
-        else if (ended) cancelOpenDeliveries(id, ended);
+        else if (ended) cancelEnded(ended);
         else move(["delivering"], { status: "queued" });
         return;
       }
       if (delivery.status !== "queued") return;
-      if (ended) { cancelOpenDeliveries(id, ended); return; }
+      if (ended) { cancelEnded(ended); return; }
       // A control in flight, or work the user paused through Tars, waits.
       if (row!.state === "paused" || held.has(id) || inflight.has(id)) return;
       // The turn is named before it starts, so after a restart its own record says whether these words reached the task.
@@ -653,12 +746,12 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
       const started = move(["queued"], { status: "delivering", turnId, agentRunId: row!.agentRunId! });
       if (!started?.delivery) return;
       let result: "sent" | "busy";
-      try { result = await ports.deliverMessage!(row!, text, turnId, refs ? { refs, assertAdmitted } : undefined); }
+      try { result = await ports.deliverMessage!(row!, text, turnId, { refs, assertAdmitted }); }
       catch (error) {
         // A lock wait after the effect leaves it under way; the next pass settles it from its own turn.
         if (isTarsStorageBusy(error)) return;
-        if (refs && withdrawal.requested(requestId)) return;
-        if (refs && error instanceof TarsRunHeldError) { move(["delivering"], { status: "queued" }); return; }
+        if (withdrawal.requested(requestId)) return;
+        if (error instanceof TarsRunHeldError) { move(["delivering"], { status: "queued" }); return; }
         if (error instanceof TarsRunEndedError && ports.continueWork) {
           // Re-read the actual outcome: an ended run may be blocked rather than eligible for continuation.
           await reconcile(row!);
@@ -799,6 +892,8 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
         const current = ports.store.get(id);
         if (sent && !current) throw new TarsControlRejection("notOwned", "The responsibility is not owned by the personal representative.");
         let row = sent ? current! : admitTarsControl(current, request, "dispatch");
+        if (request.operation === "startNow" && prerequisite(row))
+          throw new TarsControlRejection("prerequisitePending", "This work must wait for its prerequisite.");
         // Rechecked before the run is controlled: a proposal superseded while this waited is refused.
         if (!sent) ledger.admit?.();
         // Taken before the run continues, so its fresh verification always starts after it.
@@ -844,8 +939,9 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
           if (!sent && !repair && row.agentRunId && ENTERS_TASK.has(request.operation) && await ports.userTurnActive?.(row)) throw new TarsTaskBusyError();
           if (repair) {
             if (!ledger.queue || !ports.messages || !ports.continueWork) throw new TarsRunRefusedError("Repair continuation is unavailable. Open the existing task to continue verification.");
-            // One Resume starts one run: a second click while the first still waits to start is refused.
-            if (!sent && request.operation === "resume" && ports.messages.hasOpenDelivery(id)) throw new TarsRunRefusedError("This work is already set to continue in its task.");
+            // Resume and Retry carry no new instructions. A second click must
+            // not start another run, even after restart. Keep distinct corrections in order.
+            if (!sent && (request.operation === "resume" || request.operation === "retryStage") && ports.messages.hasOpenDelivery(id)) throw new TarsRunRefusedError("This work is already set to continue in its task.");
             queued = true;
           } else if (row.agentRunId && isTarsTaskOperation(request.operation)) {
             if (!sent) {
@@ -903,7 +999,7 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
           if (!sent && !sentEffects.has(ledger.key)) admitTarsControl(latest, request, "dispatch");
           // A queued message changes nothing about the work until it is said, so other decisions on it stay current.
           if (!queued && !(sent && row.revision !== request.expectedRevision)) ports.store.patch(id, row.revision, value, now());
-          const ends = ENDS_QUEUED_MESSAGES.get(request.operation);
+          const ends = TARS_ENDS_QUEUED_MESSAGES.get(request.operation);
           if (ends) cancelOpenDeliveries(id, ends);
         };
         const deliveryTarget = request.input?.savedMarkdown && row.taskId && row.executionWorkspaceId

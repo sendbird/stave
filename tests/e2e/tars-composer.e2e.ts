@@ -71,7 +71,7 @@ for (const theme of ["light", "dark"]) for (const lang of ["en", "ko"]) for (con
 }
 
 test("select, remove, send attachments only, retry the same snapshot, and replay it", async ({ page }) => {
-  await page.goto("/?stavePreview=tars&sendFailure=once&noRepositories=true");
+  await page.goto("/?stavePreview=tars&sendFailure=once&ackReadFailure=true&noRepositories=true");
   const composer = page.locator("[data-tars-composer]");
   const picker = composer.locator('input[type="file"]');
   const chosen = page.waitForEvent("filechooser");
@@ -102,7 +102,7 @@ test("select, remove, send attachments only, retry the same snapshot, and replay
 });
 
 test("after a lost acknowledgement, changing only the files makes a new message instead of reusing the request", async ({ page }) => {
-  await page.goto("/?stavePreview=tars&sendFailure=once&noRepositories=true");
+  await page.goto("/?stavePreview=tars&sendFailure=once&ackReadFailure=true&noRepositories=true");
   const composer = page.locator("[data-tars-composer]");
   await composer.locator('input[type="file"]').setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("First snapshot") });
   await composer.getByRole("textbox").fill("Read the attached notes");

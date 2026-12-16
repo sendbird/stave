@@ -192,10 +192,18 @@ const created = path.join(dir, "created.json");
 if (args[0] === "auth") process.exit(0);
 if (args[0] === "repo" && args[1] === "view") { process.stdout.write(JSON.stringify({ nameWithOwner: "example/tars-e2e", url: "https://github.com/example/tars-e2e" })); process.exit(0); }
 if (args[0] === "pr" && args[1] === "list") { process.stdout.write(fs.existsSync(created) ? fs.readFileSync(created, "utf8") : "[]"); process.exit(0); }
+if (args[0] === "pr" && args[1] === "view" && args[2] === "12") {
+  process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(created, "utf8"))[0]));
+  process.exit(0);
+}
 if (args[0] === "pr" && args[1] === "create") {
   const url = "https://github.com/example/tars-e2e/pull/12";
-  fs.writeFileSync(created, JSON.stringify([{ number: 12, url }]));
-  process.stdout.write("Creating draft pull request\\n\\n" + url + "\\n");
+  const headRefName = args.find(arg => arg.startsWith("--head=")).slice(7);
+  const baseRefName = args.find(arg => arg.startsWith("--base=")).slice(7);
+  const headRefOid = require("node:child_process").execFileSync("git", ["rev-parse", "refs/heads/" + headRefName],
+    { cwd: process.env.LOCAL_TARS_REMOTE, encoding: "utf8" }).trim();
+  fs.writeFileSync(created, JSON.stringify([{ number: 12, url, state: "OPEN", headRefName, baseRefName, headRefOid, isCrossRepository: false }]));
+  process.stdout.write("Creating pull request\\n\\n" + url + "\\n");
   process.exit(0);
 }
 process.stderr.write("unexpected gh " + args.join(" "));
@@ -203,7 +211,7 @@ process.exit(1);
 `;
 
 // Real Electron IPC, host, Git worktree, push and SQLite; only the provider CLI and the GitHub CLI are stand-ins.
-test("a confirmed publish card commits, pushes the work's branch and opens a draft pull request", async ({}, testInfo) => {
+test("a confirmed publish card pushes the verified commit and opens a pull request ready for review", async ({}, testInfo) => {
   test.setTimeout(240_000);
   const directory = await mkdtemp(path.join(tmpdir(), "stave-tars-publish-e2e-"));
   const repositoryPath = path.join(directory, "repository");
@@ -220,8 +228,19 @@ test("a confirmed publish card commits, pushes the work's branch and opens a dra
     git(["add", "README.md"]);
     git(["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "test: initialize"]);
     execFileSync("git", ["init", "--bare", "-b", "main", remotePath]);
-    git(["remote", "add", "origin", remotePath]);
-    git(["push", "origin", "main"]);
+    // The host requires an identifiable origin. Route its SSH transport only to the local bare fixture.
+    const ssh = path.join(ghDir, "local-ssh");
+    await writeFile(ssh, `#!/bin/sh
+case "$*" in
+  *git-upload-pack*) exec git-upload-pack "$LOCAL_TARS_REMOTE" ;;
+  *git-receive-pack*) exec git-receive-pack "$LOCAL_TARS_REMOTE" ;;
+  *) exit 1 ;;
+esac
+`);
+    await chmod(ssh, 0o755);
+    git(["config", "core.sshCommand", `"${ssh}"`]);
+    git(["remote", "add", "origin", "git@github.com:example/tars-e2e.git"]);
+    git(["push", remotePath, "main"]);
     const remoteMain = git(["rev-parse", "main"], remotePath);
     const turnsFile = path.join(fakeDir, "turns.jsonl");
     await writeFile(turnsFile, `${JSON.stringify({ at: "fixture", runTurn: true, resumed: false })}\n`);
@@ -232,7 +251,8 @@ test("a confirmed publish card commits, pushes the work's branch and opens a dra
     await writeFile(path.join(ghDir, "fake-gh.cjs"), FAKE_GH);
     await writeFile(path.join(ghDir, "gh"), `#!/bin/sh\nFAKE_GH_DIR=${quote(ghDir)} exec ${quote(process.execPath)} ${quote(path.join(ghDir, "fake-gh.cjs"))} "$@"\n`);
     await chmod(path.join(ghDir, "gh"), 0o755);
-    const env = { STAVE_CLAUDE_CLI_PATH: wrapper, PATH: `${ghDir}${path.delimiter}${process.env.PATH ?? ""}`,
+    const env = { STAVE_CLAUDE_CLI_PATH: wrapper, GIT_SSH_COMMAND: quote(ssh), GIT_SSH_VARIANT: "ssh", LOCAL_TARS_REMOTE: remotePath,
+      PATH: `${ghDir}${path.delimiter}${process.env.PATH ?? ""}`,
       GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.invalid", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.invalid" };
 
     // Real admission prepares the work's own worktree and branch; the held run is then taken over so nothing else touches it.
@@ -350,7 +370,8 @@ test("a confirmed publish card commits, pushes the work's branch and opens a dra
     const calls = (await readFile(path.join(ghDir, "calls.jsonl"), "utf8")).split("\n").filter(Boolean).map((line) => JSON.parse(line) as string[]);
     const create = calls.filter((args) => args[0] === "pr" && args[1] === "create");
     expect(create).toHaveLength(1);
-    expect(create[0]!.slice(0, 6)).toEqual(["pr", "create", "--draft", "--base=main", `--head=${head}`, "--title=feat: add a greeting file"]);
+    expect(create[0]!).not.toContain("--draft");
+    expect(create[0]!.slice(0, 5)).toEqual(["pr", "create", "--base=main", `--head=${head}`, "--title=feat: add a greeting file"]);
     expect(create[0]!.find((arg) => arg.startsWith("--body="))).toContain("## Acceptance criteria");
     // Never a merge, a ready-for-review or a forced anything.
     expect(calls.some((args) => (args[0] === "pr" && (args[1] === "merge" || args[1] === "ready")) || args.some((arg) => /^(--force|-f)$/.test(arg)))).toBe(false);
@@ -359,7 +380,7 @@ test("a confirmed publish card commits, pushes the work's branch and opens a dra
     expect(after.publication?.commit).toBe(git(["rev-parse", head], remotePath));
     const conversation = await stave.page.evaluate(() => window.api!.tars!.getConversation!());
     expect(conversation.publications?.map((record) => [record.requestId, record.status])).toEqual([["publish-click:stale", "rejected"], ["publish-click:e2e", "applied"]]);
-    // Publishing again is refused: the draft pull request is already open.
+    // Publishing again is refused: the pull request is already open.
     const again = await stave.page.evaluate((entry) => window.api!.tars!.publish!({ requestId: "publish-click:again", responsibilityId: entry.id,
       expectedRevision: entry.revision, commitMessage: "feat: again", title: "feat: again", source: "click" }), after);
     expect(again.record).toMatchObject({ status: "rejected", reason: "alreadyPublished" });

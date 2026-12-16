@@ -189,6 +189,18 @@ describe("answering from the dock", () => {
     expect(await answerTarsOwnedRequest({ item: approvalItem, response: { operation: "approve" }, source: "click", bridge: raced.bridge })).toEqual({ kind: "gone" });
   });
 
+  test("a lost approval response rechecks the work without repeating the operation", async () => {
+    const snapshot = queue();
+    let applied = false;
+    const { bridge, sent } = bridgeOf(() => applied ? { ...snapshot, responsibilities: snapshot.responsibilities.map(row =>
+      row.id === approvalItem.responsibilityId ? { ...row, pendingRequests: undefined } : row) } : snapshot, async () => {
+      applied = true;
+      throw new Error("Lost response");
+    });
+    expect(await answerTarsOwnedRequest({ item: approvalItem, response: { operation: "approve" }, source: "click", bridge })).toEqual({ kind: "gone" });
+    expect(sent).toHaveLength(1);
+  });
+
   test("a delivery that failed or was not confirmed keeps the answer retryable under the same request id", async () => {
     const snapshot = queue();
     let attempt = 0;
@@ -227,13 +239,13 @@ function host() {
   const database = new Database(":memory:"); databases.push(database);
   const store = new TarsStore(database);
   const conversations = new TarsConversationStore(database);
-  let observation: TarsExecutionObservation = { state: "running", detail: null, activeStage: "work#1" };
+  let observation: TarsExecutionObservation | Error = { state: "running", detail: null, activeStage: "work#1" };
   const responded: TarsControlRequest[] = [];
   let respond: (request: TarsControlRequest) => Promise<void> = async (request) => { responded.push(request); };
   const runtime = createTarsRuntime({
     store, now: () => NOW, validateScope: async () => {},
     prepareWorkspace: async () => "execution", prepareTask: async () => {}, findRun: async () => "owned-run", startRun: async () => "owned-run",
-    observe: async () => observation, controlRun: async () => {}, respondTask: (_row, request) => respond(request),
+    observe: async () => { if (observation instanceof Error) throw observation; return observation; }, controlRun: async () => {}, respondTask: (_row, request) => respond(request),
   });
   const created = store.create({ requestId: "owned", title: "Fix search", instruction: "Fix and verify search.",
     acceptanceCriteria: ["Search works"], workspaceId: "source", repositoryPath: "/tmp/repository", providerId: "codex" }, NOW);
@@ -245,7 +257,7 @@ function host() {
     (await actTars({ requestId, responsibilityId: row.id, expectedRevision: current().revision, operation, input, source: "click" }, { conversations, runtime, now: () => NOW })).record;
   return { store, conversations, runtime, responded, current, click,
     tick: async () => { runtime.requestTick(); await runtime.drain(); await runtime.drain(); },
-    observe: (value: TarsExecutionObservation) => { observation = value; }, failWith: (error: Error) => { respond = async () => { throw error; }; } };
+    observe: (value: TarsExecutionObservation | Error) => { observation = value; }, failWith: (error: Error) => { respond = async () => { throw error; }; } };
 }
 const waitingOn = (...requests: TarsPendingRequest[]): TarsExecutionObservation => ({ state: "waiting", detail: "The execution task is waiting for your input or approval.",
   detailCode: "waitingForUser", detailParams: null, activeStage: "work#1", pendingRequests: requests });
@@ -321,4 +333,22 @@ describe("the host's side of an answer from the dock", () => {
     expect(await f.click("approve", { requestRef: "ref-approval-1" })).toMatchObject({ status: "rejected" });
     expect(collectTarsAgentRequests([f.current()]).map((item) => item.ref)).toEqual(["ref-approval-1"]);
   });
+});
+
+test("a lost observation retires stale requests until the host sees the current question again", async () => {
+  const f = host();
+  f.observe(waitingOn(APPROVAL));
+  await f.tick();
+  expect(f.current().pendingRequests).toHaveLength(1);
+  f.observe(new Error("observation unavailable"));
+  await f.tick();
+  expect(f.current()).toMatchObject({ state: "blocked", executionPending: true });
+  expect(f.current().pendingRequests).toBeUndefined();
+  expect(f.current().activeStage).toBeUndefined();
+  expect(collectTarsAgentRequests([f.current()])).toEqual([]);
+  f.observe(waitingOn(QUESTION));
+  await f.tick();
+  expect(collectTarsAgentRequests([f.current()]).map(item => item.ref)).toEqual([QUESTION.ref]);
+  expect(f.responded).toHaveLength(0);
+  f.runtime.stop();
 });

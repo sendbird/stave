@@ -35,7 +35,8 @@ export function buildTarsInsightsFixtures(args: { now: Date; korean: boolean; re
   // One turn whose provider reported nothing: counted as a turn with time, no tokens.
   if (works[0]) turns.push(turn(works[0], 3 * DAY, 2, "codex", "gpt-5.5-codex", null));
   const replies = [5 * MINUTE, 50 * MINUTE, 3 * DAY, 4 * DAY, 15 * DAY, 20 * DAY].map((ago) => new Date(nowMs - ago).toISOString());
-  const getUsage: NonNullable<TarsBridgeApi["getUsage"]> = async (period) => aggregateTarsUsage({ period, works, turns, replies, generatedAt: new Date().toISOString() });
+  if (turns[0]) turns[0].helper = true;
+  const getUsage: NonNullable<TarsBridgeApi["getUsage"]> = async (period) => ({ ...aggregateTarsUsage({ period, works, turns, replies, generatedAt: new Date().toISOString() }), includesHelpers: true });
 
   const repositoryPath = "/tmp/preview";
   const otherPath = "/tmp/preview-docs";

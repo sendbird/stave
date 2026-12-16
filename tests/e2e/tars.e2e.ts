@@ -62,7 +62,7 @@ for (const theme of ["light", "dark"]) for (const lang of ["en", "ko"]) for (con
 }
 
 test("zero repositories still permits global conversation, retries one lost acknowledgement and restores in another workspace", async ({ page }) => {
-  await page.goto("/?stavePreview=tars&sendFailure=once&noRepositories=true");
+  await page.goto("/?stavePreview=tars&sendFailure=once&ackReadFailure=true&noRepositories=true");
   await send(page, "Help me decide the next step");
   await expect(page.getByRole("alert")).toContainText("Preview message transport failed");
   await expect(editor(page)).toHaveText("Help me decide the next step");
@@ -193,9 +193,9 @@ test("a click in the tray appends a one-line action record, never a user message
   await expect(editor(page)).toBeEditable();
   // Wide enough to pin: the tray is already open beside the conversation.
   const panel = page.getByRole("complementary");
-  // Take over sits in the "More actions" menu of the card's detail; the same host path records it.
-  await openCardDetail(panel.locator("[data-tars-card]"));
-  await panel.getByRole("button", { name: "More actions for Verify the release candidate across two repositories", exact: true }).click();
+  // Manage opens without expanding progress.
+  await expect(panel.locator("[data-tars-card-detail]")).toBeHidden();
+  await panel.getByRole("button", { name: "Manage Verify the release candidate across two repositories", exact: true }).click();
   await page.getByRole("menuitem", { name: "Take over", exact: true }).click();
   await expect(view.locator("[data-tars-action-record]")).toContainText(/Take over.*Applied/);
   await expect(view.locator("[data-tars-action-record] [data-tars-record-actor]")).toHaveAccessibleName("You did this in Tars");
@@ -301,10 +301,10 @@ test("a send refused before it was saved keeps the draft through a restart, and 
 });
 
 test("a send saved by the host but not acknowledged is not restored as a draft after a restart", async ({ page }) => {
-  await page.goto("/?stavePreview=tars&sendFailure=once");
+  await page.goto("/?stavePreview=tars&sendFailure=once&ackReadFailure=true");
   await send(page, "Saved but not acknowledged");
   await expect(page.getByRole("alert")).toContainText("Preview message transport failed");
-  // The words stay in this window, so the user sees what did not come back.
+  // Both the acknowledgement and the follow-up read failed.
   await expect(editor(page)).toHaveText("Saved but not acknowledged");
   await expect.poll(() => savedDraft(page)).toBeNull();
   await page.goto("/?stavePreview=tars");
@@ -416,8 +416,8 @@ test("queued work moves with Do first, from its grip's keys and by dragging; eac
   await expect.poll(order).toEqual(["queue-auth", "queue-search", "queue-docs"]);
 
   // The last card offers Do first only; choosing it moves the card ahead of the one before it.
-  await openCardDetail(panel.locator('[data-tars-card="queue-docs"]'));
-  await panel.getByRole("button", { name: `More actions for ${docs}`, exact: true }).click();
+  await expect(panel.locator('[data-tars-card="queue-docs"] [data-tars-card-detail]')).toBeHidden();
+  await panel.getByRole("button", { name: `Manage ${docs}`, exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Do later", exact: true })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Do first", exact: true }).click();
   await expect.poll(order).toEqual(["queue-auth", "queue-docs", "queue-search"]);
@@ -425,7 +425,7 @@ test("queued work moves with Do first, from its grip's keys and by dragging; eac
   await expect(view.locator('[data-tars-record-kind="move"]').last()).toHaveAttribute("data-tars-record-source", "click");
   await expect(view.locator("[data-tars-message]")).toHaveCount(1);
   await expect(notice).toHaveText(`${docs} is now 2 of 3 in the queue.`);
-  await expect(panel.getByRole("button", { name: `More actions for ${docs}`, exact: true })).toBeFocused();
+  await expect(panel.getByRole("button", { name: `Manage ${docs}`, exact: true })).toBeFocused();
 
   // From the keyboard: Alt+ArrowUp on the grip moves it again, and the grip keeps focus.
   const grip = panel.getByRole("button", { name: `Reorder ${docs}`, exact: true });
@@ -586,7 +586,7 @@ test("the tray shows where work stands and a delegated flow keeps its record, wi
   await expect(billing).toHaveAttribute("data-tars-next-actor", "tars");
   await openCardDetail(billing);
   // The detail names who holds the work and its helpers; it counts no turns left.
-  await expect(billing).toContainText("Owner: Tars · 2 helpers working");
+  await expect(billing).toContainText("2 helpers working");
   await expect(billing).not.toContainText("turns left");
   // The flow is the delegation's record: its title, with no stage count or state of its own.
   const flow = view.locator('[data-tars-flow="billing"]');
@@ -626,13 +626,13 @@ for (const lang of ["en", "ko"]) for (const width of [1280, 420]) {
     for (const card of await cards.all()) {
       if (!(await card.isVisible())) continue;
       await openCardDetail(card);
-      // At most one action under the line, on one row with the shortcuts; the detail's controls are one main control, Follow up and one menu at most.
+      // At most one action under the line, on one row with the shortcuts; the detail footer groups progress, brief and timeline.
       const geometry = await card.evaluate((node) => {
         const line = node.querySelector("[data-tars-card-foot]") ?? node.querySelector("[data-tars-card-next]")!;
-        const row = node.querySelector("[data-tars-card-actions]");
+        const row = node.querySelector("[data-tars-card-detail-foot]");
         const tallest = (root: Element) => Math.max(0, ...[...root.querySelectorAll("button, a")].map((button) => button.getBoundingClientRect().height));
         return { line: line.getBoundingClientRect().height, lineControl: tallest(line), lineActions: line.querySelectorAll("[data-tars-card-primary]").length,
-          row: row ? { height: row.getBoundingClientRect().height, control: tallest(row), buttons: row.querySelectorAll("button").length } : null };
+          row: row?.querySelector("button") ? { height: row.getBoundingClientRect().height, control: tallest(row), buttons: row.querySelectorAll("button").length } : null };
       });
       expect(geometry.lineActions).toBeLessThanOrEqual(1);
       // One line: the small control's height (32px), which also holds the decision rung.
@@ -825,12 +825,12 @@ for (const lang of ["en", "ko"] as const) {
     await expect(view.locator('[data-tars-message="message-follow-up"]')).toContainText(korean ? "업로드 테스트가 CI에서 계속 실패해" : "The upload test still fails on CI");
     // Ended work Tars stopped continuing (its continuations kept ending with the same result) says so once, in the conversation.
     await expect(view.locator('[data-tars-follow-up-exhausted="follow-exhausted"]')).toContainText(korean
-      ? "이어서 진행해도 계속 같은 결과로 끝나거나 자동 이어가기 한도에 이르러 Tars가 Refresh the API reference 작업을 더 이상 자동으로 이어가지 않습니다." : "Tars stopped continuing Refresh the API reference automatically because its continuations kept ending with the same result or reached their limit.");
+      ? "‘Refresh the API reference’ 자동 이어가기를 멈췄습니다. 같은 결과가 반복되거나 한도에 도달했습니다." : "Automatic follow-up stopped for “Refresh the API reference” because the result repeated or the limit was reached.");
     // The tray card says when Tars looks next, or that it stopped.
     const tray = page.getByRole("complementary");
     await expect(tray.locator('[data-tars-card="follow-waiting"] [data-tars-follow-up-state="nextCheck"]')).toContainText(korean ? "그 전에 변화가 없으면 Tars가" : "Tars checks again at");
     await expect(tray.locator('[data-tars-card="follow-exhausted"] [data-tars-follow-up-state="exhaustedResult"]')).toContainText(korean
-      ? "이어서 진행해도 계속 같은 결과로 끝나거나 자동 이어가기 한도에 이르러 Tars가 더 이상 자동으로 이어가지 않습니다." : "Tars stopped continuing this automatically because its continuations kept ending with the same result or reached their limit.");
+      ? "같은 결과가 반복되거나 한도에 도달해 자동 이어가기를 멈췄습니다." : "Automatic follow-up stopped because the result repeated or the limit was reached.");
   });
 }
 
@@ -841,7 +841,8 @@ test("a running card's detail shows its run: current stage with a live clock, on
   const card = page.getByRole("complementary").locator('[data-tars-card="billing"]');
   await openCardDetail(card);
   const monitor = card.locator('[data-tars-monitor="billing"]');
-  await expect(monitor).toContainText("Now: Cause, attempt 2");
+  await expect(card.locator("[data-tars-card-next]")).toContainText("Cause, attempt 2");
+  await expect(monitor.locator("[data-tars-monitor-step]")).toHaveCount(0);
   const segments = monitor.locator("[data-run-segments] > li");
   await expect(monitor.locator("[data-run-segments]")).toHaveAttribute("data-run-segments", "done,now,pending");
   await expect(segments).toHaveCount(3);
@@ -1068,13 +1069,12 @@ test("running work says what Stave observed on its card and in the timeline; the
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/?stavePreview=tars&tray=true&live=true");
   const view = page.getByTestId("tars-view");
-  // The card's line says who works on which stage; its detail holds the turn's current step, from the relayed turn, and the run's recent progress.
+  // The card's line says who works on which stage; its detail holds the turn's current step, from the relayed turn. History stays in the timeline.
   const card = page.getByRole("complementary").locator('[data-tars-card="billing"]');
   await expect(card.locator("[data-tars-card-next] p")).toHaveText("Tars: on stage Cause, attempt 2");
   await openCardDetail(card);
   await expect(card.locator('[data-tars-card-detail] [data-tars-live-freshness="live"]')).toContainText("Running the tests");
-  await expect(card.locator("[data-tars-recent-entry]")).toHaveCount(3);
-  await expect(card.locator("[data-tars-recent-entry]").first()).toBeVisible();
+  await expect(card.locator("[data-tars-recent-entry]")).toHaveCount(0);
   // The observation is said once: the detail does not repeat the card's sentence.
   await expect(card.locator("[data-tars-live-line]")).toHaveCount(1);
   // Taken-over work gets no live line.
@@ -1095,15 +1095,17 @@ test("running work says what Stave observed on its card and in the timeline; the
     expect(geometry.scroll).toBeLessThanOrEqual(geometry.client + 1);
   }
   // The card's Timeline opens the side view on "Now", then the stage it is on, expanded. (The pinned tray was rebuilt by the resize.)
-  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.setViewportSize({ width: 1280, height: 580 });
   await openCardDetail(card);
   await card.getByRole("button", { name: "Open the timeline for Fix the billing export on empty invoice lists" }).click();
   const now = view.locator("[data-tars-timeline-now]");
   await expect(now).toContainText("Running the tests");
-  await expect(now.locator("[data-tars-recent-entry]").first()).toBeVisible();
+  await expect(now.locator("[data-tars-recent-entry]").nth(2)).toBeVisible();
   await expect(now.locator('[data-tars-state="running"]')).toBeVisible();
   await expect(now).toContainText("started again, attempt 2");
   await expect(view.locator('[aria-controls="agent-run-stage-cause"]')).toHaveAttribute("aria-expanded", "true");
+  await page.evaluate(() => document.fonts.ready);
+  await expect(now.locator("[data-tars-recent-entry]").first()).toBeInViewport({ ratio: 0.9 });
 });
 
 test("running work Stave has not observed for a while is marked out of date on its card and in the composer's status line", async ({ page }) => {
@@ -1112,11 +1114,219 @@ test("running work Stave has not observed for a while is marked out of date on i
   const view = page.getByTestId("tars-view");
   // The card's line says how long nothing was seen; the detail keeps the observation's own words.
   await expect(page.locator('[data-tars-card="billing"]')).toHaveAttribute("data-tars-next", "working");
-  await expect(page.locator('[data-tars-card="billing"] [data-tars-card-next] p')).toContainText("째 관찰된 활동 없음");
+  await expect(page.locator('[data-tars-card="billing"] [data-tars-card-next] p')).toContainText("14분 동안 새 활동 없음");
+  const collapsed = page.locator('[data-tars-card="billing"]');
+  await expect(collapsed.locator('[data-tars-card-primary="openTask"]')).toBeVisible();
+  await expect(collapsed.locator('[data-tars-card-next] [data-motion="moving"]')).toHaveCount(0);
   await openCardDetail(page.locator('[data-tars-card="billing"]'));
-  const stale = page.locator('[data-tars-card="billing"] [data-tars-card-detail] [data-tars-live-freshness="stale"]');
-  await expect(stale).toContainText("14분 동안 업데이트 없음 · 진행 정보가 오래됐을 수 있습니다");
-  await expect(stale).not.toContainText("테스트 실행 중");
+  await expect(collapsed.locator("[data-tars-monitor-step]")).toContainText("마지막 확인 단계");
+  await expect(collapsed.locator("[data-tars-monitor-elapsed]")).toHaveCount(0);
+  await expect(collapsed.locator('[data-tars-card-detail] [data-tars-live-freshness="stale"]')).toHaveCount(0);
+  await expect(collapsed.locator("[data-tars-last-activity]")).toHaveCount(0);
+  await expect(collapsed.getByRole("status")).toHaveText("‘Fix the billing export on empty invoice lists’에 새 활동이 없습니다.");
   // The composer's one status line says so too.
   await expect(view.locator("[data-tars-running-status]")).toHaveText("지금 1개 실행 중·1개 최근 업데이트 없음");
+});
+
+test("review notes survive changing files and a modified file stops preparation", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/?stavePreview=tars&outputs=true&lang=en");
+  await page.locator("[data-tars-outputs-button]").click();
+  await page.locator('[data-tars-outputs-panel] [data-tars-output="changes"]').filter({ hasText: "saved card" }).getByRole("button").click();
+  const side = sideView(page);
+  const collect = async (path: string, comment: string) => {
+    const diff = side.locator(`[data-tars-diff="${path}"]`);
+    await expect(diff.getByRole("group")).toBeVisible();
+    await diff.evaluate(node => {
+      const row = [...node.querySelectorAll("div:has(> [data-aui-slot='line-number'])")].find(item => item.children[2]?.textContent === "+")!;
+      const range = document.createRange();
+      range.selectNodeContents(row);
+      document.getSelection()!.removeAllRanges();
+      document.getSelection()!.addRange(range);
+    });
+    await diff.locator("[data-tars-add-note]").click();
+    await side.locator("[data-tars-notes] textarea").last().fill(comment);
+  };
+  await collect("src/checkout/cards.ts", "First comment");
+  await side.getByRole("button", { name: /cards\.test\.ts/ }).first().click();
+  await collect("src/checkout/cards.test.ts", "Second comment");
+  await expect(side.locator("[data-tars-notes] textarea")).toHaveCount(2);
+  await page.evaluate(() => {
+    const api = window.api!.sourceControl!;
+    const read = api.getReviewFileDiff!;
+    api.getReviewFileDiff = async args => {
+      const diff = await read(args);
+      return args.path.endsWith(".test.ts") ? { ...diff, newContent: "changed" } : diff;
+    };
+  });
+  await side.locator("[data-tars-prepare-notes]").click();
+  await expect(side.locator("[data-tars-notes] [role=alert]")).toContainText("file changed");
+  await side.getByRole("button", { name: "Remove note" }).last().click();
+  await side.locator("[data-tars-prepare-notes]").click();
+  await expect(editor(page)).toContainText("First comment");
+  await expect(editor(page)).not.toContainText("Second comment");
+  await page.evaluate(() => {
+    const api = window.api!.sourceControl!;
+    const read = api.getReviewFileDiff!;
+    api.getReviewFileDiff = async args => ({ ...await read(args), newContent: "changed after preparation" });
+  });
+  await editor(page).press("Enter");
+  await expect(page.locator("[data-tars-composer] [role=alert]")).toContainText("Recheck the notes");
+  await expect(editor(page)).toContainText("First comment");
+  await expect(page.locator("[data-tars-message]")).toHaveCount(2);
+  const warning = composer(page).getByRole("alert");
+  await expect(warning.getByRole("button", { name: "Remove review quotes" })).toBeVisible();
+  const replacement = "Keep this edited message for the same work.";
+  await editor(page).fill(replacement);
+  const detach = warning.getByRole("button", { name: "Unlink review" });
+  await expect(detach).toBeVisible();
+  await detach.click();
+  const dialog = page.getByRole("dialog", { name: "Unlink this draft from the review?" });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await editor(page).press("Enter");
+  await expect(detach).toBeEnabled();
+  await expect(page.locator("[data-tars-message]")).toHaveCount(2);
+  await detach.click();
+  await dialog.getByRole("button", { name: "Unlink review" }).click();
+  await expect(warning).toHaveCount(0);
+  await expect(editor(page)).toHaveText(replacement);
+  await expect(page.locator("[data-tars-message]")).toHaveCount(2);
+  await editor(page).press("Enter");
+  await expect(page.locator("[data-tars-message]").filter({ hasText: replacement })).toHaveCount(1);
+});
+
+test("source run opens the selected output's timeline without opening the link", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/?stavePreview=tars&outputs=true&history=true&lang=ko");
+  await page.locator("[data-tars-outputs-button]").click();
+  await page.locator("[data-tars-output-source]").click();
+  await page.getByRole("option", { name: "Show the saved card first at checkout run-checkout", exact: true }).click();
+  await expect(sideView(page).locator('[data-tars-timeline="run-checkout"]')).toBeVisible();
+  await expect(page.locator("[data-tars-outputs-panel]")).toBeHidden();
+});
+
+test("retry cannot submit a different draft after the user edits it", async ({ page }) => {
+  await page.goto("/?stavePreview=tars&sendFailure=before");
+  await send(page, "Original instruction");
+  const retry = page.locator("[data-tars-conversation-error=send]").getByRole("button", { name: "Retry" });
+  await expect(retry).toBeVisible();
+  await editor(page).fill("Different instruction");
+  await expect(retry).toBeHidden();
+  await expect(page.locator("[data-tars-message]")).toHaveCount(0);
+  await expect(editor(page)).toHaveText("Different instruction");
+});
+
+test("a refused Work command shows the target and keeps the running state", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?stavePreview=tars&tray=true&controlRefusal=true");
+  const card = page.locator('[data-tars-card="billing"]');
+  await card.locator("[data-tars-more-actions]").click();
+  await page.getByRole("menuitem", { name: "Pause", exact: true }).click();
+  await expect(page.locator("[data-tars-control-notice]")).toContainText("billing export");
+  await expect(page.locator("[data-tars-control-notice]")).not.toContainText("Preview control");
+  await expect(card).toHaveAttribute("data-tars-state", "running");
+});
+
+for (const [width, lang] of [[390, "ko"], [1440, "en"]] as const) {
+  test(`a direct cancellation names the work before ending supervision at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/?stavePreview=tars&tray=true&lang=${lang}`);
+    const card = page.locator('[data-tars-card="billing"]');
+    const cancel = lang === "ko" ? "작업 취소" : "Cancel work";
+    const open = async () => {
+      if (width < 1088) await page.locator("[data-tars-tray-indicator]").click();
+      await expect(card).toHaveAttribute("data-tars-state", "running");
+      await card.locator("[data-tars-more-actions]").click();
+      await page.getByRole("menuitem", { name: cancel, exact: true }).click();
+    };
+    await open();
+    const dialog = page.getByRole("dialog", { name: /billing export/ });
+    await expect(dialog).toContainText(lang === "ko" ? "그대로 남습니다" : "Changes already made stay");
+    await expect(dialog.getByRole("button", { name: lang === "ko" ? "돌아가기" : "Go back" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await open();
+    await dialog.getByRole("button", { name: cancel, exact: true }).click();
+    await expect(dialog).toBeHidden();
+    if (width < 1088) await page.locator("[data-tars-tray-indicator]").click();
+    await expect(card).toHaveAttribute("data-tars-state", "cancelled");
+  });
+
+  test(`taking over work with queued directions requires a separate choice at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/?stavePreview=tars&tray=true&withdrawal=handoff&lang=${lang}`);
+    const card = page.locator('[data-tars-card="billing"]');
+    const takeover = lang === "ko" ? "직접 맡기" : "Take over";
+    const open = async () => {
+      if (width < 1088) await page.locator("[data-tars-tray-indicator]").click();
+      await card.locator("[data-tars-more-actions]").click();
+      await page.getByRole("menuitem", { name: takeover, exact: true }).click();
+    };
+    await open();
+    const dialog = page.getByRole("dialog", { name: /billing export/ });
+    await expect(dialog).toContainText(lang === "ko" ? "대기 중인 메시지" : "cancels queued messages");
+    await page.evaluate(() => document.fonts.ready);
+    expect(await dialog.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    await expect(dialog.getByRole("button", { name: lang === "ko" ? "돌아가기" : "Go back", exact: true })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await open();
+    await dialog.getByRole("button", { name: takeover, exact: true }).click();
+    await expect(dialog).toBeHidden();
+    if (width < 1088) await page.locator("[data-tars-tray-indicator]").click();
+    await expect(card).toHaveAttribute("data-tars-state", "takenOver");
+  });
+}
+
+test("a lost reply is reconciled by reading the admitted message without replaying the send", async ({ page }) => {
+  await page.goto("/?stavePreview=tars&sendFailure=once");
+  await expect(editor(page)).toBeVisible();
+  await page.evaluate(() => {
+    const bridge = window.api!.tars!;
+    const send = bridge.sendMessage!;
+    bridge.sendMessage = async (...args) => {
+      sessionStorage.setItem("send-count", String(Number(sessionStorage.getItem("send-count")) + 1));
+      return send(...args);
+    };
+  });
+  await send(page, "Keep my original instruction");
+  await expect(page.locator("[data-tars-message]")).toHaveCount(1);
+  await expect(editor(page)).toHaveText("");
+  await expect(page.locator("[data-tars-conversation-error]")).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem("send-count"))).toBe("1");
+});
+
+test("a restored numbered draft retries the message instead of answering a newer decision", async ({ page }) => {
+  await page.goto("/?stavePreview=tars&decision=ask");
+  await send(page, "What should happen with the release check?");
+  await expect(page.locator('[data-tars-decision-state="waiting"]')).toBeVisible();
+  await page.evaluate(() => sessionStorage.setItem("stave-preview-draft", JSON.stringify({
+    requestId: "retry-before-question", text: "1", includeWorkingChanges: false,
+  })));
+  await page.goto("/?stavePreview=tars");
+  await expect(editor(page)).toHaveText("1");
+  await editor(page).press("Enter");
+  await expect(page.locator("[data-tars-message]")).toHaveCount(2);
+  const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem("stave-preview-conversation")!));
+  expect(saved.messages.at(-1)).toMatchObject({ text: "1", requestId: "retry-before-question" });
+  expect(saved.answers ?? []).toHaveLength(0);
+});
+
+test("a short answer cannot act on a decision behind another agent request", async ({ page }) => {
+  await page.goto("/?stavePreview=tars&requests=approval&decision=ask&lang=en");
+  const request = page.locator('[data-tars-agent-request-kind="approval"]');
+  await expect(request).toBeVisible();
+  await send(page, "What should happen with the release check?");
+  await expect(page.locator("[data-tars-dock-item]")).toHaveCount(2);
+  await expect(request).toBeVisible();
+  await send(page, "1");
+  await expect(page.locator('[data-tars-decision-state="waiting"]')).toBeVisible();
+  await expect(editor(page)).toHaveText("1");
+  const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem("stave-preview-conversation")!));
+  expect(saved.answers ?? []).toHaveLength(0);
+  expect(saved.messages).toHaveLength(1);
+  await expect(editor(page)).toBeFocused();
+  await editor(page).press("Enter");
+  await expect(page.locator('[data-tars-decision-state="answered"]')).toContainText("Pause it now");
+  await expect(request).toBeVisible();
 });

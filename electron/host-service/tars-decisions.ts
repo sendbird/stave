@@ -296,6 +296,22 @@ async function admitTarsWork(ports: TarsDecisionPorts, message: TarsMessage, ind
         if (scope instanceof TarsDelegateRejection) throw scope;
         if (scope === "confirm" && guard) throw new TarsWorkProposalHeld([]);
         hold(registry);
+        // Resolve every edge in the same transaction as the child. One missing
+        // receipt must never turn a dependent delegation into independent work.
+        const invalid = () => new TarsDelegateRejection("prerequisiteUnavailable", "The prerequisite is unavailable or incompatible with this workspace.");
+        if ([action.afterAction, action.afterWorkId, action.prerequisites].filter(v => v !== undefined).length > 1) throw invalid();
+        const edges: NonNullable<typeof action.prerequisites> = action.prerequisites ?? (action.afterAction !== undefined ? [{ action: action.afterAction }]
+          : action.afterWorkId ? [{ workId: action.afterWorkId }] : []);
+        const seen = new Set<string>();
+        const prerequisites = edges.map(edge => {
+          const prior = "action" in edge && edge.action < index ? ports.conversations.getReceipt(message.id, edge.action) : null;
+          const id = "workId" in edge ? edge.workId : prior?.status === "applied" && prior.action.kind === "delegate" ? prior.responsibilityId : null;
+          const work = id ? ports.responsibilities.get(id) : null;
+          if (!work || seen.has(work.id) || tarsProfileIdOf(work) !== tarsProfileIdOf(admitted) || work.state === "cancelled") throw invalid();
+          seen.add(work.id);
+          if (edge.needsFiles && (work.repositoryPath !== target.repositoryPath || workingChanges?.kind === "snapshot")) throw invalid();
+          return { workId: work.id, ...(edge.needsFiles ? { needsFiles: true as const } : {}) };
+        });
         const execution = executionRoute ?? tarsExecutionTarget(admitted);
         let agentId: string | undefined;
         if (action.agentId) {
@@ -313,6 +329,7 @@ async function admitTarsWork(ports: TarsDecisionPorts, message: TarsMessage, ind
         const { instruction, mandate } = tarsWorkInstruction(admitted.text, action.instruction);
         const row = ports.responsibilities.create({
           requestId,
+          ...(action.prerequisites ? { prerequisites } : prerequisites.length ? { afterWorkId: prerequisites[0]!.workId } : {}),
           title: action.title, instruction, acceptanceCriteria: action.acceptanceCriteria, priority: action.priority,
           ...(action.useConversationTools ? { useConversationTools: true as const } : {}),
           ...(!action.useConversationTools && action.completionGoal ? { completionGoal: action.completionGoal } : {}),

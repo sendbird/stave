@@ -18,7 +18,14 @@ export const tarsStyles = stylex.create({
   field: { display: "flex", flexDirection: "column", gap: vars["--aui-space-4"], minWidth: 0, fontSize: vars["--aui-font-size-body"] },
   actions: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: vars["--aui-space-8"] },
   error: { color: vars["--aui-color-danger-text"], overflowWrap: "anywhere" },
-  errorBar: { color: vars["--aui-color-danger-text"], overflowWrap: "anywhere", paddingInline: vars["--aui-space-16"], flexShrink: 0 },
+  // Anchor transient failures above the composer without resizing the transcript or covering the input.
+  noticeAnchor: { position: "relative", flexShrink: 0, height: 0, zIndex: vars["--aui-z-index-sticky"] },
+  notices: {
+    position: "absolute", insetBlockEnd: 0, insetInline: vars["--aui-space-12"], marginInline: "auto",
+    maxInlineSize: "32rem", maxBlockSize: "40dvh", overflowY: "auto", overscrollBehavior: "contain",
+    display: "grid", gap: vars["--aui-space-8"], padding: vars["--aui-space-4"], overflowWrap: "anywhere",
+  },
+  notice: { backgroundColor: vars["--aui-color-surface-raised"], boxShadow: vars["--aui-elevation-raised"] },
   full: { width: "100%" },
   receipts: { margin: 0, paddingInlineStart: vars["--aui-space-20"], display: "flex", flexDirection: "column", gap: vars["--aui-space-8"], overflowWrap: "anywhere" },
 });

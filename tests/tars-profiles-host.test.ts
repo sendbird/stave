@@ -125,8 +125,8 @@ describe("profile concurrency", () => {
     // The migrated default profile has no limit of its own.
     expect([f.running(one.id), f.running(three.id), f.running(TARS_DEFAULT_PROFILE_ID)]).toEqual([1, 3, 4]);
     const waiting = (await f.runtime.get()).responsibilities.filter((row) => row.state === "queued");
-    expect(waiting.filter((row) => row.profileId === one.id).map((row) => row.queueWait)).toEqual(Array(3).fill({ code: "capacity", active: 1, limit: 1 }));
-    expect(waiting.filter((row) => row.profileId === three.id).map((row) => row.queueWait)).toEqual(Array(2).fill({ code: "capacity", active: 3, limit: 3 }));
+    expect(waiting.filter((row) => row.profileId === one.id).map((row) => row.queueWait)).toEqual(Array(3).fill({ code: "capacity", scope: "profile", active: 1, limit: 1 }));
+    expect(waiting.filter((row) => row.profileId === three.id).map((row) => row.queueWait)).toEqual(Array(2).fill({ code: "capacity", scope: "profile", active: 3, limit: 3 }));
 
     // One of the single profile's works ends: its next starts, and the other profile is unchanged.
     const done = f.store.snapshot().responsibilities.find((row) => row.profileId === one.id && row.state === "running")!;

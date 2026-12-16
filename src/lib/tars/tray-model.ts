@@ -3,7 +3,7 @@ import type { AgentRunUsage } from "@/lib/agent-runs/usage";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
 import { isActiveAgentRunState } from "@/lib/agent-runs/domain";
 import type { BridgeFocusTarget } from "@/store/bridge-focus-store";
-import { collectTarsAttention, isTarsResponsibilityTerminal, selectTarsAttentionRows, tarsStateSignalId, type TarsAttentionRowLike, type TarsLane } from "./attention";
+import { collectTarsAttention, isTarsResponsibilityTerminal, selectTarsAttentionRows, type TarsAttentionRowLike, type TarsLane } from "./attention";
 import { tarsLaneOf } from "./next-step";
 import { projectTarsRunProgress, tarsBridgeTarget, tarsRunOf, type TarsRunProgress } from "./flow-model";
 import { tarsConfirmationRequestId } from "./conversation";
@@ -25,10 +25,10 @@ export const TARS_CONVERSATION_MIN_WIDTH = 440;
  * successful read, `unavailable` when no read succeeded. Only `ready` may say
  * "no work"; an unknown list is never an empty one.
  */
-export type TarsTrayStatus = "checking" | "unavailable" | "ready";
+export type TarsTrayStatus = "checking" | "unavailable" | "stale" | "ready";
 
 export function tarsTrayStatus(args: { bridge: boolean; snapshot: unknown; error: string | null }): TarsTrayStatus {
-  if (args.snapshot) return "ready";
+  if (args.snapshot) return args.error || !args.bridge ? "stale" : "ready";
   return !args.bridge || args.error ? "unavailable" : "checking";
 }
 
@@ -81,9 +81,12 @@ export interface TarsTrayAttentionRow<T extends TarsTrayAttentionInput> {
 export interface TarsTrayFollowUp { status: TarsFollowUpState["status"] | "exhaustedResult"; at: string | null }
 
 export function tarsTrayFollowUp(row: TarsResponsibility, followUps: readonly TarsFollowUpState[], now = new Date().toISOString()): TarsTrayFollowUp | null {
-  if (isTarsResponsibilityTerminal(row)) return null;
   const state = followUps.find((entry) => entry.responsibilityId === row.id);
-  if (!state || (state.status === "nextCheck" && (!state.at || state.at <= now))) return null;
+  return state ? followUpForState(row, state, now) : null;
+}
+
+function followUpForState(row: TarsResponsibility, state: TarsFollowUpState, now = new Date().toISOString()): TarsTrayFollowUp | null {
+  if (isTarsResponsibilityTerminal(row) || (state.status === "nextCheck" && (!state.at || state.at <= now))) return null;
   // A window that already opened is not a wait: the follow-up is about to start.
   if (state.status === "deferred" && (!state.at || state.at <= now)) return { status: "pending", at: null };
   return { status: tarsFollowUpNotice(state), at: state.at };
@@ -156,7 +159,7 @@ export interface TarsTrayModel<T extends TarsTrayAttentionInput = TarsTrayAttent
  * otherwise pause or resume plus take over.
  * Cancel is offered whenever the work has not ended.
  */
-export function tarsControlsFor(row: Pick<TarsResponsibility, "state" | "detailCode" | "completionGoal" | "executionPending">): TarsControlOperation[] {
+export function tarsControlsFor(row: Pick<TarsResponsibility, "state" | "queueWait" | "detailCode" | "completionGoal" | "executionPending">): TarsControlOperation[] {
   if (isTarsResponsibilityTerminal(row)) return [];
   if (row.state === "resultReady") return canAcceptTarsCompletion(row) ? ["acceptCompletion", "cancel"] : ["cancel"];
   if (row.state === "takenOver") return ["handBack", "cancel"];
@@ -164,14 +167,10 @@ export function tarsControlsFor(row: Pick<TarsResponsibility, "state" | "detailC
   if (isTarsUserRunCompletionPending(row)) return canAcceptTarsCompletion(row) ? ["resume", "acceptCompletion", "cancel"] : ["resume", "cancel"];
   // The run ended reporting success Stave could not verify: only the user's decision is left.
   if (row.state === "blocked" && row.detailCode === "unverifiedCompletion") return canAcceptTarsCompletion(row) ? ["acceptCompletion", "cancel"] : ["cancel"];
+  if (row.state === "queued" && row.queueWait?.code === "prerequisite")
+    return row.queueWait.state === "cancelled" || row.queueWait.merge === "unavailable" || !row.queueWait.title ? ["cancel"] : ["pause", "cancel"];
   if (row.state === "queued") return ["startNow", "pause", "takeover", "cancel"];
   return [row.state === "paused" || row.state === "blocked" ? "resume" : "pause", "takeover", "cancel"];
-}
-
-/** The responsibility a Bridge row belongs to, by the same rule as the "needs you" count. */
-function responsibilityOf<T extends TarsTrayAttentionInput>(item: T, responsibilities: readonly TarsResponsibility[]) {
-  const [id] = selectTarsAttentionRows([item], responsibilities).responsibilityIds;
-  return id;
 }
 
 /** Count a request seen both by the host and in attention only once. Never use task update time as wait time. */
@@ -211,35 +210,26 @@ export function buildTarsTray<T extends TarsTrayAttentionInput>(args: {
   const { responsibilities, attentionItems, runs } = args;
   const reviews = new Set(attentionItems.filter((item) => item.kind === "result-ready")
     .map((item) => item.tarsResponsibilityId ? item.tarsResponsibilityId : JSON.stringify([item.workspaceId, item.taskId])));
-  const { rows } = selectTarsAttentionRows(attentionItems, responsibilities);
-  // A Bridge decision row carries the proposal's identity in its id; the snapshot holds the rest.
-  const decisionSignals = collectTarsAttention({ responsibilities: [...responsibilities], pendingDecisions: args.pendingDecisions ?? [] });
-  const liveDecisions = decisionSignals.filter((signal) => signal.decision);
-  const stateRows = new Set(responsibilities.map(tarsStateSignalId));
+  const { byResponsibility } = selectTarsAttentionRows(attentionItems, responsibilities);
+  const signals = collectTarsAttention({ responsibilities: [...responsibilities], pendingDecisions: args.pendingDecisions ?? [] });
+  const bySignal = new Map(signals.map(signal => [signal.id, signal]));
   const claimed = new Set<string>();
-  const attentionByResponsibility = new Map<string, TarsTrayAttentionRow<T>[]>();
-  for (const item of rows) {
-    const responsibilityId = responsibilityOf(item, responsibilities);
-    if (!responsibilityId) continue;
-    let decision: TarsTrayDecision | null = null;
-    const asked = decisionSignals.find((candidate) => candidate.id === item.id)?.prompt;
-    const question = asked?.kind === "ask" ? asked.question.trim() : "";
-    // The row Stave adds for a ready result proposes nothing, so it never takes a proposal's Confirm.
-    if (item.kind === "tars-decision" && !stateRows.has(item.id)) {
-      const signal = liveDecisions.find((candidate) => candidate.id === item.id && !claimed.has(candidate.id))
-        ?? liveDecisions.find((candidate) => candidate.responsibilityId === responsibilityId && !claimed.has(candidate.id));
-      if (signal?.decision) {
-        claimed.add(signal.id);
-        decision = { ...signal.decision, responsibilityId };
-      }
-    }
-    attentionByResponsibility.set(responsibilityId, [...(attentionByResponsibility.get(responsibilityId) ?? []), { item, decision, ...(question ? { question } : {}) }]);
-  }
+  const followUps = new Map<string, TarsFollowUpState>();
+  for (const state of args.followUps ?? []) if (!followUps.has(state.responsibilityId)) followUps.set(state.responsibilityId, state);
   const lanes: Record<TarsLane, TarsTrayCard<T>[]> = { needsYou: [], running: [], done: [] };
-  const queued = tarsQueueOf(responsibilities).map((row) => row.id);
+  const queued = new Map(tarsQueueOf(responsibilities).map((row, index) => [row.id, index + 1]));
   const cleared = new Set(args.clearedDone ?? []);
   for (const row of responsibilities) {
-    const attention = attentionByResponsibility.get(row.id) ?? [];
+    const attention = (byResponsibility.get(row.id) ?? []).map((item): TarsTrayAttentionRow<T> => {
+      // A stale question must never expose a different proposal for the same work.
+      const signal = item.kind === "tars-decision" ? bySignal.get(item.id) : undefined;
+      if (!signal || signal.responsibilityId !== row.id) return { item, decision: null };
+      const question = signal.prompt?.kind === "ask" ? signal.prompt.question.trim() : "";
+      const decision = signal.decision && !claimed.has(signal.id) ? { ...signal.decision, responsibilityId: row.id } : null;
+      if (decision) claimed.add(signal.id);
+      return { item, decision, ...(question ? { question } : {}) };
+    });
+    const followUp = followUps.get(row.id);
     // The group follows the work's next step: what the user must act on, what goes on without them, what ended.
     const lane = tarsLaneOf(row, attention.map((entry) => ({ id: entry.item.id, kind: entry.item.kind, confirms: entry.decision !== null })));
     if (lane === "done" && cleared.has(row.id)) continue;
@@ -255,12 +245,12 @@ export function buildTarsTray<T extends TarsTrayAttentionInput>(args: {
       run: run ?? null,
       helpers: live?.resources ? live.resources.activeHelpers : null,
       attention,
-      followUp: tarsTrayFollowUp(row, args.followUps ?? [], args.now),
+      followUp: followUp ? followUpForState(row, followUp, args.now) : null,
       controls: tarsControlsFor(row),
       bridgeTarget: tarsBridgeTarget(row),
       branch: tarsBranchOf(row),
       usage: run?.usage ?? null,
-      queue: row.state === "queued" ? { position: queued.indexOf(row.id) + 1, total: queued.length } : null,
+      queue: row.state === "queued" ? { position: queued.get(row.id) ?? 0, total: queued.size } : null,
     });
   }
   // Work that started leads its lane; queued work follows in the order it will start, so the cards a user reorders stay together.
@@ -294,11 +284,10 @@ export function tarsQueueMoves(queue: TarsTrayCard["queue"]): Array<"earlier" | 
 }
 
 /**
- * The controls in a card's detail: one main control beside Open task, the
- * rest folded into one menu. The main control is the state's own (pause,
+ * The controls for Manage, before the visible primary action is removed. The main control is the state's own (pause,
  * resume or hand back); a waiting Tars proposal's Confirm takes its place, so
  * the same control never appears twice. Queued work's Do first and Do later
- * lead the menu, Cancel stays last. The one action beside the card's state is
+ * lead the additional controls, Cancel stays last. The one action beside the card's state is
  * decided in `card-view.ts`.
  */
 export function tarsCardActions(card: Pick<TarsTrayCard, "controls" | "attention" | "bridgeTarget"> & Partial<Pick<TarsTrayCard, "queue">>): { primary: TarsCardAction | null; more: TarsCardAction[] } {

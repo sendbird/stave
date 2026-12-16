@@ -304,7 +304,7 @@ export class SqliteStore {
     this.repositoryMemories = new RepositoryMemoryStore(this.db);
     this.agentAssignments = new AgentAssignmentStore(this.db);
     this.tars = new TarsStore(this.db);
-    this.tarsConversations = new TarsConversationStore(this.db); this.tarsProfiles = new TarsProfileStore(this.db);
+    this.tarsConversations = new TarsConversationStore(this.db, this.tars); this.tarsProfiles = new TarsProfileStore(this.db);
     this.workspaceInformation = new WorkspaceInformationStore(this.db);
     this.automationState = new AutomationStateStore(this.db);
     if (args.recoverInterruptedTaskNotifications) recoverInterruptedTaskNotifications(this, this.notifications);

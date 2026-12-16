@@ -89,7 +89,8 @@ export function TarsPublishCard({ id, row, preview, previewState, initial, busy 
   const [bodyView, setBodyView] = useState<"preview" | "raw">("preview");
   useEffect(() => { if (autoFocus) (committed ? titleRef : messageRef).current?.focus(); }, [autoFocus, committed]);
   const reason = previewState === "ready" ? preview?.reason ?? null : null;
-  const ready = previewState === "ready" && preview !== null && reason === null;
+  const moved = previewState === "ready" && preview && (preview.responsibilityId !== row.id || preview.revision !== row.revision);
+  const ready = !moved && previewState === "ready" && preview !== null && reason === null;
   const existing = preview?.publication ?? row.publication;
   const updating = Boolean(existing?.number && existing.url);
   const draft = !updating && tarsResultStanding(row) !== "verified";
@@ -157,6 +158,7 @@ export function TarsPublishCard({ id, row, preview, previewState, initial, busy 
         <dd className={sx(styles.rowValue, entry.machine && publishStyles.machine)}>{entry.value}</dd>
       </div>)}
     </dl>
+    {moved ? <p className={sx(styles.error)} role="alert">{t("shell:tars.tray.publishMoved")}</p> : null}
     {previewState === "failed" ? <p className={sx(styles.error)} role="alert" data-tars-publish-reason="previewFailed">{t("shell:tars.publish.card.previewFailed")}</p> : null}
     {reason ? <p className={sx(styles.error)} role="alert" data-tars-publish-reason={reason}>{t(`shell:tars.publish.reason.${reason}`)}</p> : null}
     {reason || previewState === "failed" ? null : <div className={sx(publishStyles.fields)}>

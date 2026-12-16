@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { applyTarsDecision, type TarsDecisionPorts } from "../electron/host-service/tars-decisions";
 import { TarsConversationStore } from "../electron/persistence/tars-conversation-store";
+import { TarsProfileStore } from "../electron/persistence/tars-profile-store";
 import { TarsStore } from "../electron/persistence/tars-store";
 import type { TarsDecisionAction, TarsMessageInput, TarsConversationSettings } from "../src/lib/tars/conversation";
 import { TARS_ASSIGNMENT_MAX_CHARS, TARS_MESSAGE_MAX_CHARS, type TarsResponsibility } from "../src/lib/tars/types";
@@ -384,4 +385,50 @@ test("global conversation can reprioritize owned queued work in another register
     { kind: "reprioritize", responsibilityId: "manual-task-not-a-responsibility", expectedRevision: 1, priority: 80 }]);
   expect((await applyTarsDecision({ messageId: message.id, expectedRevision: message.revision }, f.ports)).map((receipt) => receipt.status)).toEqual(["applied", "rejected"]);
   expect(f.responsibilities.get(row.id)?.priority).toBe(80);
+});
+
+test("an ordering constraint binds only to an earlier admitted work in the same reply and survives replay", async () => {
+  const f = fixture();
+  const after = (position: number) => ({ ...delegate("Next"), afterAction: position });
+  const m = f.message([delegate("First"), after(0), after(2), after(6), after(3)]);
+  const request = { messageId: m.id, expectedRevision: m.revision };
+  const receipts = await applyTarsDecision(request, f.ports);
+  expect(receipts.map(r => r.status)).toEqual(["applied", "applied", "rejected", "rejected", "rejected"]);
+  expect(receipts.slice(2).every(r => r.reason === "prerequisiteUnavailable")).toBe(true);
+  const next = f.responsibilities.get(receipts[1]!.responsibilityId!)!;
+  expect(next.afterWorkId).toBe(receipts[0]!.responsibilityId!);
+  expect(await applyTarsDecision(request, f.ports)).toEqual(receipts);
+  expect(f.responsibilities.snapshot().responsibilities).toHaveLength(2);
+});
+
+test("an existing prerequisite must exist in this profile and be unambiguous", async () => {
+  const f = fixture();
+  const prior = f.responsibility();
+  const profile = new TarsProfileStore(f.database).create({ requestId: "other", name: "Other" }, NOW);
+  const other = f.responsibility({ profileId: profile.id });
+  const cancelled = f.responsibility();
+  f.responsibilities.patch(cancelled.id, cancelled.revision, { state: "cancelled" }, NOW);
+  const linked = { ...delegate(), afterWorkId: prior.id };
+  const m = f.message([linked, { ...linked, afterWorkId: "missing" }, { ...linked, afterAction: 0 },
+    { ...linked, afterWorkId: other.id }, { ...linked, afterWorkId: cancelled.id }]);
+  const receipts = await applyTarsDecision({ messageId: m.id, expectedRevision: m.revision }, f.ports);
+  expect(receipts.map(r => r.status)).toEqual(["applied", "rejected", "rejected", "rejected", "rejected"]);
+  expect(receipts.slice(1).every(r => r.reason === "prerequisiteUnavailable")).toBe(true);
+  expect(f.responsibilities.get(receipts[0]!.responsibilityId!)?.afterWorkId).toBe(prior.id);
+});
+
+test("all prerequisite edges must resolve and file inputs cannot cross repositories", async () => {
+  const f = fixture();
+  const existing = f.responsibility();
+  const other = f.responsibility({ repositoryPath: "/tmp/other-project" });
+  const parent = { action: 0, needsFiles: true as const };
+  const child = { ...delegate("Child"), prerequisites: [parent, { workId: existing.id }] };
+  const m = f.message([delegate("First"), child, { ...child, prerequisites: [parent, parent] },
+    { ...child, prerequisites: [parent, { workId: "missing" }] },
+    { ...child, prerequisites: [{ workId: other.id, needsFiles: true }] }]);
+  const receipts = await applyTarsDecision({ messageId: m.id, expectedRevision: m.revision }, f.ports);
+  expect(receipts.map(r => r.status)).toEqual(["applied", "applied", "rejected", "rejected", "rejected"]);
+  expect(f.responsibilities.get(receipts[1]!.responsibilityId!)?.prerequisites).toEqual([
+    { workId: receipts[0]!.responsibilityId, needsFiles: true }, { workId: existing.id },
+  ]);
 });

@@ -81,6 +81,53 @@ test("a question without options is answered in a text field, where Enter adds a
   await expect(records(page)).toHaveCount(1);
 });
 
+for (const [width, lang, theme, density] of [[390, "ko", "dark", "compact"], [1440, "en", "light", "regular"]] as const) {
+  test(`search waiting requests without submitting or losing a draft at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 820 });
+    await open(page, `queue&lang=${lang}&theme=${theme}&density=${density}`);
+    const browse = dock(page).locator("[data-tars-dock-browse]");
+    const search = page.getByPlaceholder(lang === "ko" ? "요청, 작업, 에이전트 검색" : "Search requests, work or agents");
+    await browse.click();
+    await expect(search).toBeFocused();
+    await page.evaluate(() => document.fonts.ready);
+    await expect(page.getByRole("option")).toHaveCount(4);
+    await search.fill("export-9.test.ts");
+    await expect(page.getByRole("option")).toHaveCount(1);
+    await expect(page.getByRole("option")).toContainText("Run the export checks");
+    await expect(page.getByRole("option")).not.toContainText("export-9.test.ts");
+    await search.fill("");
+    await expect(page.getByRole("option")).toHaveCount(4);
+    await expect.poll(() => page.getByRole("listbox").evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      return Math.max(-rect.left, rect.right - innerWidth, node.scrollWidth - node.clientWidth);
+    })).toBeLessThanOrEqual(1);
+    await search.fill("not-found-in-queue");
+    await expect(page.getByText(lang === "ko" ? "일치하는 요청이 없습니다" : "No matching requests")).toBeVisible();
+    await search.fill(lang === "ko" ? "디버거 청구서" : "Debugger contain");
+    await expect(page.getByRole("option")).toHaveCount(1);
+    await search.press("Enter");
+    await expect(card(page)).toHaveAttribute("data-tars-agent-request-kind", "text");
+    await expect(card(page)).toBeFocused();
+    const answer = card(page).locator("[data-tars-agent-request-text]");
+    await answer.fill("keep this draft");
+    await browse.click();
+    await expect(search).toBeFocused();
+    await search.fill("task-requests-migration-helper");
+    await expect(page.getByRole("option")).toHaveCount(1);
+    await page.getByRole("option").click();
+    await expect(card(page)).toHaveAttribute("data-tars-agent-request-kind", "approval");
+    await expect(search).toBeHidden();
+    await browse.click();
+    await expect(search).toBeFocused();
+    await search.fill("provider-text");
+    await expect(page.getByRole("option")).toHaveCount(1);
+    await expect(page.getByRole("option")).toContainText(lang === "ko" ? "청구서" : "contain");
+    await search.press("Enter");
+    await expect(answer).toHaveValue("keep this draft");
+    await expect(records(page)).toHaveCount(0);
+  });
+}
+
 test("four waiting items use the pager oldest first; answering one advances to the next", async ({ page }) => {
   await open(page, "queue&lang=en");
   const kinds: string[] = [];
@@ -119,6 +166,10 @@ test("a new request does not take focus or the active form from someone typing i
   await expect(card(page)).toHaveAttribute("data-tars-agent-request-kind", "text");
   // Enter in the composer sends the message; it never answers a request.
   await page.keyboard.press("Enter");
+  await expect(dock(page).locator("[data-tars-dock-item]")).toHaveCount(2);
+  await expect(page.locator("[data-tars-agent-request]")).toHaveCount(1);
+  await dock(page).locator("[data-tars-new-request]").click();
+  await expect(card(page)).toHaveAttribute("data-tars-agent-request-kind", "approval");
   await expect(page.locator("[data-tars-agent-request]")).toHaveCount(2);
   await expect(records(page)).toHaveCount(0);
 });
@@ -127,7 +178,7 @@ test("an answer that was not confirmed keeps the item with a retry, and the retr
   await open(page, "approval&requestFailure=once&lang=en");
   await card(page).getByRole("button", { name: "Approve once" }).click();
   await expect(card(page)).toHaveAttribute("data-tars-agent-request-state", "failed");
-  await expect(card(page).getByRole("alert")).toContainText("Your answer was not delivered");
+  await expect(card(page).getByRole("alert")).toContainText("Check your response");
   await expect(records(page)).toHaveCount(0);
   await card(page).locator("[data-tars-agent-request-retry]").click();
   await expect(dock(page)).toHaveCount(0);

@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { TARS_MESSAGE_MAX_CHARS } from "@/lib/tars/types";
+import { reviewFingerprint, changedReviewNotes, type TarsReviewNote } from "@/lib/tars/review-notes";
+import { Textarea } from "@/components/ui/textarea";
 import { MessageSquareQuote, RefreshCw } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { Button } from "@/components/aui/components/Button";
@@ -56,7 +59,14 @@ export function keepTarsDiffSelection(current: TarsDiffLine[], next: TarsDiffLin
   return !current.length && !next.length ? current : next;
 }
 
-function FileDiff({ cwd, data, file, onQuote }: {
+interface ReviewDraft {
+  notes: readonly TarsReviewNote[];
+  update: (fn: (notes: readonly TarsReviewNote[]) => readonly TarsReviewNote[]) => void;
+  compose: (text: string, notes: readonly TarsReviewNote[]) => boolean;
+}
+
+function FileDiff({ cwd, data, file, onQuote, review }: {
+  review?: ReviewDraft;
   cwd: string; data: Parameters<typeof useReviewFileContent>[0]["data"]; file: ReviewFile; onQuote: (text: string) => void;
 }) {
   const { t } = useTranslation(["shell", "review"]);
@@ -74,21 +84,40 @@ function FileDiff({ cwd, data, file, onQuote }: {
     document.addEventListener("selectionchange", update);
     return () => document.removeEventListener("selectionchange", update);
   }, []);
-  const ask = () => {
+  const [adding, setAdding] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const ask = async (collect: boolean) => {
     const quote = quoteTarsDiffLines({ lines, header: (range) => t(range.side === "new" ? "shell:tars.side.changes.quoteHeader" : "shell:tars.side.changes.quoteHeaderRemoved",
       { path: file.path, range: range.start === range.end ? String(range.start) : `${range.start}–${range.end}` }) });
-    if (quote) onQuote(quote);
+    if (!quote) return;
+    if (!collect) { onQuote(quote); return; }
+    if (!review || !data.baseSha || content.state.status !== "ready" || content.state.stale) return;
+    const { oldContent, newContent } = content.state.data;
+    setAdding(true);
+    setFailed(false);
+    try {
+      const fingerprint = await reviewFingerprint(oldContent, newContent);
+      const note = { id: crypto.randomUUID(), file: { cwd, path: file.path, baseSha: data.baseSha, oldPath: file.oldPath, untracked: file.untracked },
+        head: data.headSha, fingerprint, quote, comment: "" };
+      review.update(notes => notes.some(item => item.quote === quote && item.fingerprint === fingerprint) ? notes : [...notes, note]);
+    } catch { setFailed(true); }
+    finally { setAdding(false); }
   };
   return <section className={sx(styles.diff)} aria-label={file.path} data-tars-diff={file.path}>
     <div className={sx(styles.diffHeader)}>
       <FileChangeSummary path={file.path} kind={CHANGE_KIND[file.status]} directoryDepth={Infinity}
         {...(file.additions !== null ? { added: file.additions } : {})} {...(file.deletions !== null ? { removed: file.deletions } : {})} />
       {/* Pressing keeps the selection: the quote reads it at click time. */}
-      <Button size="2xs" variant="outlined" disabled={!lines.length} onMouseDown={(event) => event.preventDefault()} onClick={ask}
-        title={t("shell:tars.side.changes.askHint")} data-tars-ask-lines={lines.length}>
-        <MessageSquareQuote aria-hidden />{lines.length ? t("shell:tars.side.changes.askCount", { count: lines.length }) : t("shell:tars.side.changes.ask")}
-      </Button>
+      <div className={sx(styles.row)}>
+        {review && lines.length ? <Button size="2xs" variant="outlined" disabled={adding || !data.baseSha || content.state.status !== "ready" || content.state.stale}
+          onMouseDown={event => event.preventDefault()} onClick={() => void ask(true)} data-tars-add-note="">{t("shell:tars.tray.addNote")}</Button> : null}
+        <Button size="2xs" variant="outlined" disabled={!lines.length} onMouseDown={(event) => event.preventDefault()} onClick={() => void ask(false)}
+          title={t("shell:tars.side.changes.askHint")} data-tars-ask-lines={lines.length}>
+          <MessageSquareQuote aria-hidden />{lines.length ? t("shell:tars.side.changes.askCount", { count: lines.length }) : t("shell:tars.side.changes.ask")}
+        </Button>
+      </div>
     </div>
+    {failed ? <p role="alert" className={sx(styles.meta)}>{t("shell:tars.tray.noteFail")}</p> : null}
     <p className={sx(styles.meta)}>{t("shell:tars.side.changes.selectHint")}</p>
     <AsyncBoundary state={content.state} onRetry={content.refresh} describeError={describeReviewReadError}>
       {(diff) => diff.binary ? <p className={sx(styles.meta)}>{t("review:diff.binary")}</p>
@@ -105,7 +134,50 @@ function FileDiff({ cwd, data, file, onQuote }: {
  * and the selected file's diff, read from the host as Review reads them.
  * Selected lines can be quoted into the Tars composer; quoting sends nothing.
  */
-export function TarsChangesPanel({ detail, cwd, onQuote }: { detail: AgentRunDetail | undefined; cwd: string | null; onQuote: (text: string) => void }) {
+function ReviewNotes({ review }: { review: ReviewDraft }) {
+  const { t } = useTranslation(["shell"]);
+  const [checking, setChecking] = useState(false);
+  const [changed, setChanged] = useState(new Set<string>());
+  const [wrongDraft, setWrongDraft] = useState(false);
+  const [tooLong, setTooLong] = useState(false);
+  const active = useRef(false);
+  useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
+  const prepare = async () => {
+    setChecking(true);
+    setWrongDraft(false);
+    setTooLong(false);
+    try {
+      const stale = await changedReviewNotes(review.notes, window.api?.sourceControl?.getReviewFileDiff);
+      if (!active.current) return;
+      setChanged(stale);
+      if (stale.size) return;
+      const text = review.notes.map(note => [
+        t("shell:tars.tray.noteRevision", { version: [note.head?.slice(0, 8), note.fingerprint.slice(0, 12)].filter(Boolean).join(" / ") }),
+        note.quote.trimEnd(), note.comment.trim(),
+      ].filter(Boolean).join("\n")).join("\n\n");
+      if (text.length > TARS_MESSAGE_MAX_CHARS) { setTooLong(true); return; }
+      if (!review.compose(text, review.notes)) setWrongDraft(true);
+    } finally { setChecking(false); }
+  };
+  return <div className={sx(styles.section)} data-tars-notes="">
+    {review.notes.map(note => <div key={note.id} className={sx(styles.section)}>
+      <div className={sx(styles.diffHeader)}>
+        <p className={sx(styles.text)}>{note.quote.split("\n")[0]}</p>
+        <Button size="2xs" variant="outlined" disabled={checking} onClick={() => review.update(notes => notes.filter(item => item.id !== note.id))}>
+          {t("shell:tars.tray.removeNote")}</Button>
+      </div>
+      <Textarea rows={2} disabled={checking} value={note.comment} placeholder={t("shell:tars.tray.noteHint")} aria-label={note.quote.split("\n")[0]}
+        onChange={event => { const comment = event.target.value; review.update(notes => notes.map(item => item.id === note.id ? { ...item, comment } : item)); }} />
+      {changed.has(note.id) ? <p role="alert" className={sx(styles.meta)}>{t("shell:tars.tray.noteStale")}</p> : null}
+    </div>)}
+    {tooLong ? <p role="alert" className={sx(styles.meta)}>{t("shell:tars.tray.reviewLimit")}</p> : null}
+    {wrongDraft ? <p role="alert" className={sx(styles.meta)}>{t("shell:tars.tray.noteTarget")}</p> : null}
+    <div className={sx(styles.row)}><Button size="xs" variant="secondary" data-tars-prepare-notes="" disabled={checking} onClick={() => void prepare()}>
+      {t(checking ? "shell:tars.tray.noteCheck" : "shell:tars.tray.reviewDraft")}</Button></div>
+  </div>;
+}
+
+export function TarsChangesPanel({ detail, cwd, onQuote, review }: { review?: ReviewDraft; detail: AgentRunDetail | undefined; cwd: string | null; onQuote: (text: string) => void }) {
   const { t } = useTranslation(["shell"]);
   const base = tarsRunBase(detail);
   const { state, refresh } = useDiffReviewData({
@@ -124,14 +196,16 @@ export function TarsChangesPanel({ detail, cwd, onQuote }: { detail: AgentRunDet
       <Button size="2xs" variant="outlined" onClick={() => { refresh(); setReads((value) => value + 1); }} data-tars-changes-refresh="">
         <RefreshCw aria-hidden />{t("shell:tars.side.changes.refresh")}</Button>
     </div>
+    {review?.notes.length ? <ReviewNotes key={detail.agentRun.id} review={review} /> : null}
     <AsyncBoundary state={state} onRetry={refresh} describeError={describeReviewReadError}>
-      {(data) => <ChangesBody key={reads} data={data} cwd={cwd!} selected={selected} read={read} onQuote={onQuote}
+      {(data) => <ChangesBody review={review} key={reads} data={data} cwd={cwd!} selected={selected} read={read} onQuote={onQuote}
         onSelect={(file) => { setSelected(file.path); setRead((paths) => paths.includes(file.path) ? paths : [...paths, file.path]); }} />}
     </AsyncBoundary>
   </div>;
 }
 
-function ChangesBody({ data, cwd, selected, read, onSelect, onQuote }: {
+function ChangesBody({ data, cwd, selected, read, onSelect, onQuote, review }: {
+  review?: ReviewDraft;
   data: Parameters<typeof useReviewFileContent>[0]["data"]; cwd: string; selected: string | null; read: readonly string[];
   onSelect: (file: ReviewFile) => void; onQuote: (text: string) => void;
 }) {
@@ -140,6 +214,6 @@ function ChangesBody({ data, cwd, selected, read, onSelect, onQuote }: {
   const file = files.find((candidate) => candidate.path === selected) ?? files[0] ?? null;
   return <>
     <ReviewFileList files={files} selected={file?.path ?? null} read={file && !read.includes(file.path) ? [...read, file.path] : read} onSelect={onSelect} />
-    {file ? <FileDiff key={file.path} cwd={cwd} data={data} file={file} onQuote={onQuote} /> : null}
+    {file ? <FileDiff review={review} key={file.path} cwd={cwd} data={data} file={file} onQuote={onQuote} /> : null}
   </>;
 }

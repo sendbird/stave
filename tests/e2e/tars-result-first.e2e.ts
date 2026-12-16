@@ -139,3 +139,38 @@ for (const size of [16, 20]) test(`Result uses chat scale and Report keeps panel
     }
   }
 });
+
+for (const [width, lang, theme, density] of [[390, "ko", "dark", "compact"], [1440, "en", "light", "regular"]] as const) {
+  test(`a stale report names the verification gap at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/tests/e2e/fixtures/tars-result-first.html?case=stale&lang=${lang}&theme=${theme}&density=${density}`);
+    const badge = page.locator('[data-tars-report-outcome="reverify"]');
+    await expect(badge).toHaveText(lang === "ko" ? "다시 검증 필요" : "Verification out of date");
+    await page.evaluate(() => document.fonts.ready);
+    expect(await badge.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  });
+
+  test(`an exhausted follow-up wraps and targets an empty composer at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/?stavePreview=tars&followUp=true&lang=${lang}&theme=${theme}&density=${density}`);
+    const record = page.locator('[data-tars-follow-up-exhausted="follow-exhausted"]');
+    const subject = record.locator("[data-tars-record-subject]");
+    await expect(subject).toContainText("Refresh the API reference");
+    await page.evaluate(() => document.fonts.ready);
+    for (const part of [record, subject]) {
+      const overflow = await part.evaluate(node => Math.max(node.scrollWidth - node.clientWidth, node.scrollHeight - node.clientHeight));
+      expect(overflow).toBeLessThanOrEqual(1);
+    }
+    const button = record.locator("[data-tars-follow-up-compose]");
+    const editor = page.locator("[data-prompt-lexical-editor]");
+    await editor.fill("Unrelated draft");
+    await expect(button).toHaveCount(0);
+    await editor.fill("");
+    const messages = page.locator("[data-tars-message]");
+    const count = await messages.count();
+    await button.click();
+    await expect(page.locator("[data-tars-work-selection]")).toContainText("Refresh the API reference");
+    await expect(editor).toBeFocused();
+    await expect(messages).toHaveCount(count);
+  });
+}

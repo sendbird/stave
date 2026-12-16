@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { MessageCircleQuestion, ShieldAlert } from "lucide-react";
-import { useTranslation } from "@/i18n";
+import { i18n, useTranslation } from "@/i18n";
 import { Button } from "@/components/ui";
 import { Alert } from "@/components/aui/components/Alert";
 import { Button as AuiButton } from "@/components/aui/components/Button";
@@ -19,6 +19,11 @@ import { isTarsDecisionDismissKey } from "./TarsDecisionCard";
 import { tarsDecisionStyles as styles } from "./tars-decision.styles";
 import { tarsAgentRequestStyles as requestStyles } from "./tars-agent-request.styles";
 import type { TarsAgentRequestState } from "./use-tars-agent-requests";
+
+export function tarsRequestSource(item: TarsAgentRequestItem, agentName?: string) {
+  const who = item.asker === "helper" ? "helper" : agentName ? "agent" : "work";
+  return i18n.t(`shell:tars.request.source.${item.request.kind}.${who}`, { agent: agentName, title: item.title });
+}
 
 export interface TarsAgentRequestCardProps {
   item: TarsAgentRequestItem;
@@ -114,8 +119,7 @@ export function TarsAgentRequestCard({ item, agentName, state, busy = false, onR
   const enabled = Boolean(onRespond) && !busy && !state.sending;
   const respond = (response: TarsAgentRequestResponse, source: "click" | "key") => { if (enabled) onRespond!(response, source); };
   const submit = (source: "click" | "key") => { if (answers) respond({ operation: "answer", answers }, source); };
-  const who = item.asker === "helper" ? "helper" : agentName ? "agent" : "work";
-  const source = t(`shell:tars.request.source.${approval ? "approval" : "question"}.${who}`, { agent: agentName, title: item.title });
+  const source = tarsRequestSource(item, agentName);
   const title = approval ? t("shell:tars.request.approvalTitle")
     : questions.length === 1 ? questions[0]!.question
       : questions.length ? t("shell:tars.request.questionsTitle", { count: questions.length }) : request.summary || t("shell:tars.request.taskOnly");

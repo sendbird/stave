@@ -119,7 +119,7 @@ export const TarsControlReasonSchema = z.enum([
   // A priority change or queue move: only queued work moves, and work already at that end of the queue cannot move further.
   "notQueued", "queueEdge",
   // Start now: only queued work that has not started can start ahead of the queue.
-  "notStartable",
+  "notStartable", "prerequisitePending",
   // A run command (extend, retry, skip, sign off) or a resume the run itself refused in its current state.
   "runRefused",
   // A run command on work the user paused through Tars: resume it first.
@@ -149,7 +149,7 @@ export const TarsDelegateReasonSchema = z.enum([
   // The message asked to include the user's working changes, and the host could not snapshot them.
   "workingChangesUnavailable",
   // Tars gave the unit an attachment position the message does not have.
-  "attachmentUnknown",
+  "attachmentUnknown", "prerequisiteUnavailable",
   // The target repository is outside the profile's scope, and the user's own message did not ask for it there.
   "outOfProfileScope",
 ]);
@@ -290,6 +290,15 @@ export type TarsWithdrawAction = z.infer<typeof TarsWithdrawActionSchema>;
 export const TarsWorkActionSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("delegate"),
+    /** Zero-based position of a previously admitted delegation in this reply. */
+    afterAction: z.number().int().min(0).max(7).optional(),
+    /** Alternatively, an existing unit in this same profile. */
+    afterWorkId: IdSchema.optional(),
+    /** Each file input must also have reached the common base branch. */
+    prerequisites: z.array(z.union([
+      z.object({ action: z.number().int().min(0).max(7), needsFiles: z.literal(true).optional() }).strict(),
+      z.object({ workId: IdSchema, needsFiles: z.literal(true).optional() }).strict(),
+    ])).min(1).max(8).optional(),
     /** A request to run conversation tools in a task, held for explicit confirmation. */
     useConversationTools: z.literal(true).optional(),
     /**

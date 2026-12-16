@@ -198,7 +198,10 @@ describe("Usage", () => {
     expect(html).toContain(`1 of ${value.totals.sevenDays.turns} turns reported no token count.`);
     // What the figures leave out.
     expect(html).toContain("The tokens of its own replies are not recorded.");
-    expect(html).toContain("Turns from helper tasks are not included.");
+    expect(html).toContain("Includes turns from recorded helper tasks.");
+    expect(html).toContain("data-tars-helper-usage");
+    const older = renderToStaticMarkup(createElement(TarsUsageView, { state: ready({ ...value, includesHelpers: false }), onReload: noop }));
+    expect(older).toContain("Turns from helper tasks are not included.");
     expect(html).toContain("Days are counted in your local time.");
   });
 
@@ -262,6 +265,6 @@ describe("Usage", () => {
     const html = renderToStaticMarkup(createElement(TarsUsageView, { state: ready(await report()), onReload: noop, onOpenWork: noop }));
     for (const label of ["오늘", "7일", "30일", "토큰", "작업 시간", "작업별", "모델별"]) expect(html).toContain(`>${label}<`);
     expect(html).toContain("Tars 자신의 답변에 쓰인 토큰은 기록되지 않습니다.");
-    expect(html).toContain("보조 작업의 턴은 집계에 포함되지 않습니다.");
+    expect(html).toContain("위임 기록이 있는 보조 작업의 턴을 포함합니다.");
   });
 });

@@ -125,21 +125,22 @@ describe("Tars tray UI", () => {
   });
 
   test("a running card's detail shows stage, progress and helpers from its run, never turns left", () => {
-    const f = fixtures();
+    const f = buildTarsTrayFixtures(new Date(Date.now() - 10 * 60_000));
     const card = trayOf(f).lanes.running.find((value) => value.row.id === f.ids.billing)!;
     const html = renderToStaticMarkup(createElement(TarsTrayCard, { card, actions: noActions }));
     // The run's stages (AUI RunMonitor's well and strip): the stage it is on, one labelled segment per stage and the step count.
-    expect(html).toContain("Now: Cause, attempt 2");
+    expect(html).toContain("on stage Cause, attempt 2");
+    expect(html).not.toContain("data-tars-monitor-step");
     expect(html).toContain('data-run-segments="done,now,pending"');
     expect(html).toContain('data-tars-monitor="billing"');
     expect(html).toContain('data-tars-monitor-count="2/3"');
     expect(html).toContain('aria-current="step"');
     expect(html).toContain('data-tars-progress="1/3"');
-    expect(html).toContain("Owner: Tars · 2 helpers working");
+    expect(html).toContain("2 helpers working");
     expect(html).not.toContain("turns left");
     expect(html).toContain('data-tars-state="running"');
     expect(html).toContain('data-state="working"');
-    // The fixture's stage start is a fixed past time: the clock shows a duration, never a zero placeholder.
+    // The fixture's stage started in the past: the clock shows a duration, never a zero placeholder.
     expect(html).toMatch(/data-tars-monitor-elapsed="">\d/);
     // The timeline link only where a side view exists.
     expect(html).not.toContain("data-tars-monitor-timeline");
@@ -177,7 +178,7 @@ describe("Tars tray UI", () => {
     // The task opens from the card's title, so no control here repeats it.
     expect(view.labels).toEqual(["Confirm resume", "Take over", "Show in Bridge", "Cancel work"]);
     expect(view.html).not.toContain(">Resume<");
-    expect(view.html).toContain('aria-label="More actions for Verify the release candidate"');
+    expect(view.html).toContain('aria-label="Manage Verify the release candidate"');
     view.press("Confirm resume");
     expect(confirmed).toEqual([{ messageId: "message-plan", actionIndex: 1, responsibilityId: f.ids.release, operation: "resume", expectedRevision: 3 }]);
     view.press("Show in Bridge");
@@ -283,7 +284,7 @@ describe("Tars flow block", () => {
 });
 
 describe("a card's run stages and views", () => {
-  test("the timeline link opens the run's timeline at the stage it is on; no start time means no clock", () => {
+  test("the timeline link opens at the latest activity without scrolling to a stage; no start time means no clock", () => {
     const f = fixtures();
     const card = trayOf(f).lanes.running.find((value) => value.row.id === f.ids.billing)!;
     const opened: TarsSideViewTarget[] = [];
@@ -291,7 +292,7 @@ describe("a card's run stages and views", () => {
     expect(html).toContain('data-tars-monitor-timeline="billing"');
     expect(html).toContain("Open the timeline for Fix the billing export on empty invoice lists");
     press("Open the timeline for Fix the billing export on empty invoice lists");
-    expect(opened).toEqual([{ responsibilityId: "billing", kind: "timeline", focus: { stageId: "cause" } }]);
+    expect(opened).toEqual([{ responsibilityId: "billing", kind: "timeline" }]);
     // Work without a read run still opens its request, and has no timeline to open.
     const unread = renderToStaticMarkup(createElement(TarsWorkViews, { row: card.row, progress: null, onOpenSide() {} }));
     expect(unread).toContain('data-tars-monitor-brief="billing"');
@@ -347,7 +348,8 @@ test("queued cards show capacity evidence or an explicitly unknown cause in both
   const f = buildTarsTrayFixtures(new Date("2026-11-09T00:00:00.000Z"));
   for (const language of ["en", "ko"] as const) {
     applyAppLocale(language); await i18n.changeLanguage(language);
-    for (const queueWait of [{ code: "capacity" as const, active: 32, limit: 32 }, { code: "unknown" as const }]) {
+    for (const queueWait of [{ code: "capacity" as const, scope: "global" as const, active: 32, limit: 32 },
+      { code: "capacity" as const, scope: "profile" as const, active: 32, limit: 32 }, { code: "unknown" as const }]) {
       const row = { ...f.responsibilities[0]!, state: "queued" as const, agentRunId: null, queueWait };
       const model = buildTarsTray({ responsibilities: [row], attentionItems: [], runs: {} });
       const html = renderToStaticMarkup(createElement(TarsTrayCard, { card: model.lanes.running[0]!, actions: noActions }));
@@ -355,6 +357,14 @@ test("queued cards show capacity evidence or an explicitly unknown cause in both
       expect(html).toContain(`data-tars-queue-wait="${queueWait.code}"`);
       expect(html).toContain(`data-tars-queue-wait-detail="${queueWait.code}"`);
       expect(html).toContain(queueWait.code === "capacity" ? "32" : language === "ko" ? "확인되지" : "not been confirmed");
+      if (queueWait.code === "capacity") {
+        const scope = queueWait.scope === "profile" ? (language === "ko" ? "프로필 한도" : "profile limit") : (language === "ko" ? "전체 한도" : "global limit");
+        expect(html).toContain(scope);
+        expect(html).toContain("32/32");
+        const detail = html.split('data-tars-queue-wait-detail="capacity"')[1]!.split("</p>")[0]!;
+        expect(detail).not.toContain("32");
+        expect(html).toContain(language === "ko" ? "복구 중인 작업" : "recovering work");
+      }
       expect(html).not.toContain("data-tars-waiting-behind");
     }
   }
@@ -362,7 +372,7 @@ test("queued cards show capacity evidence or an explicitly unknown cause in both
 });
 
 describe("Tars tray card hierarchy", () => {
-  test("a decision sits in the detail's well as one marked line: its text, no repeated label, after the run's status lines", () => {
+  test("a decision sits in the detail's well as one marked line: its text, no repeated label, before the run's details", () => {
     const f = fixtures();
     const card = trayOf(f).lanes.needsYou[0]!;
     const html = renderToStaticMarkup(createElement(TarsTrayCard, { card, actions: noActions }));
@@ -370,12 +380,12 @@ describe("Tars tray card hierarchy", () => {
     expect(html).toMatch(/<li[^>]*data-tars-attention="tars-decision"[^>]*><span[^>]*><span aria-label="Tars decision waiting" data-tars-attention-mark=""[^>]*role="img"[^>]*>(?:(?!<\/li>).)*<span[^>]*>Tars proposes to resume this work\.<\/span><\/li>/);
     expect(html.split(">Tars decision waiting<").length).toBe(1);
     expect(html).toContain('data-tars-attention-list="1"');
-    // What the work waits on comes after what it is doing, above the detail's controls.
-    expect(html.indexOf("Paused by you")).toBeLessThan(html.indexOf("data-tars-attention-list"));
-    expect(html.indexOf("data-tars-attention-list")).toBeLessThan(html.indexOf("data-tars-card-actions"));
+    expect(html.indexOf("data-tars-attention-list")).toBeLessThan(html.indexOf("Paused by you"));
+    expect(html.indexOf("data-tars-attention-list")).toBeLessThan(html.indexOf("data-tars-facts"));
+    expect(html.indexOf("data-tars-more-actions")).toBeLessThan(html.indexOf("data-tars-card-detail="));
   });
 
-  test("the branch leads the detail under the owner and facts, never a body row", () => {
+  test("the branch stays with the owner after progress", () => {
     const f = fixtures();
     const card = trayOf(f).lanes.running.find((value) => value.row.id === f.ids.billing)!;
     const html = renderToStaticMarkup(createElement(TarsTrayCard, { card, actions: noActions }));
@@ -384,19 +394,21 @@ describe("Tars tray card hierarchy", () => {
     expect(card.branch).toBeTruthy();
     expect(facts).toBeGreaterThan(-1);
     expect(branch).toBeGreaterThan(facts);
-    // With the owner: before the current-step well and the detail's other rows.
-    expect(branch).toBeLessThan(html.indexOf("data-tars-monitor-step"));
+    const meter = html.indexOf("data-tars-stage-meter");
+    expect(meter).toBeGreaterThan(-1);
+    expect(meter).toBeLessThan(facts);
     expect(html).toContain(`title="${card.branch}"`);
   });
 
-  test("the detail's request and timeline are named icon buttons in one group at its end", () => {
+  test("the detail closes with a request icon and a labeled timeline button", () => {
     const f = fixtures();
     const card = trayOf(f).lanes.running.find((value) => value.row.id === f.ids.billing)!;
     const html = renderToStaticMarkup(createElement(TarsTrayCard, { card, actions: { ...noActions, onOpenSide() {} } }));
     const group = html.slice(html.indexOf("data-tars-monitor-views"));
     expect(group).toContain('aria-label="Open task request for Fix the billing export on empty invoice lists"');
     expect(group).toContain('aria-label="Open the timeline for Fix the billing export on empty invoice lists"');
-    // Icon-only: the visible words live in the tooltip, not in the button.
+    expect(group).toContain(">Timeline<");
+    // The request remains icon-only.
     expect(group).not.toMatch(/data-tars-monitor-brief="billing"[^>]*>(?:(?!<\/button>).)*Request/);
   });
 });
@@ -446,19 +458,19 @@ describe("Tars tray lanes and card actions", () => {
       const buttons = [...html.matchAll(/<button[^>]*>/g)].map(([tag]) => tag);
       for (const tag of buttons) expect(tag).toContain(tag.includes('data-tars-action="confirm"') ? 'data-size="sm"' : 'data-size="xs"');
     }
-    // Work Tars is doing has no button; work the user holds has the one way back; finished work without a report read has none.
-    expect(primaries).toEqual({ [f.ids.release]: "confirm", [f.ids.billing]: null, [f.ids.migration]: "handBack", [f.ids.docs]: null });
+    // The fixed-date run is stale: inspecting its task is the only primary action.
+    expect(primaries).toEqual({ [f.ids.release]: "confirm", [f.ids.billing]: "openTask", [f.ids.migration]: "handBack", [f.ids.docs]: null });
     // The paused card's proposal is its one action, filled; what waits on nobody is a quiet secondary control.
     const releaseCard = renderToStaticMarkup(createElement(TarsTrayCard, { card: model.lanes.needsYou[0]!, actions: noActions }));
     expect(releaseCard).toMatch(/data-tars-card-primary="confirm"[^>]*data-size="sm"[^>]*data-variant="primary"/);
     const migrationCard = renderToStaticMarkup(createElement(TarsTrayCard, { card: model.lanes.running.find((value) => value.row.id === f.ids.migration)!, actions: noActions }));
     expect(migrationCard).toMatch(/data-tars-card-primary="handBack"[^>]*data-size="xs"[^>]*data-variant="secondary"/);
     const release = renderToStaticMarkup(createElement(TarsCardActions, { card: model.lanes.needsYou[0]!, actions: noActions }));
-    // Running work without a proposal keeps Pause in the detail.
+    // Manage stays on the same control rung for running work.
     const billing = renderToStaticMarkup(createElement(TarsCardActions, { card: model.lanes.running.find((value) => value.row.id === f.ids.billing)!, actions: noActions }));
-    expect(billing).toMatch(/data-tars-action="pause"[^>]*data-size="xs"[^>]*data-variant="quiet"/);
+    expect(billing).toMatch(/data-tars-more-actions="billing"[^>]*data-size="xs"[^>]*data-variant="quiet"/);
     // The menu trigger is named and hinted.
-    expect(release).toContain('aria-label="More actions for Verify the release candidate"');
+    expect(release).toContain('aria-label="Manage Verify the release candidate"');
     expect(release).toContain("data-base-ui-tooltip-trigger");
   });
 
@@ -486,11 +498,11 @@ test("completed work with a pending follow-up displays the scheduler's capacity 
   const f = fixtures();
   for (const language of ["en", "ko"] as const) {
     applyAppLocale(language); await i18n.changeLanguage(language);
-    const row = { ...f.responsibilities[0]!, state: "completed" as const, queueWait: { code: "capacity" as const, active: 2, limit: 2 } };
+    const row = { ...f.responsibilities[0]!, state: "completed" as const, queueWait: { code: "capacity" as const, scope: "global" as const, active: 2, limit: 2 } };
     const model = buildTarsTray({ responsibilities: [row], attentionItems: [], runs: {} });
     const html = renderToStaticMarkup(createElement(TarsTrayCard, { card: model.lanes.done[0]!, actions: noActions }));
     expect(html).toContain('data-tars-queue-wait-detail="capacity"');
-    expect(html).toContain(language === "en" ? "Execution limit reached" : "동시 실행 한도에 도달");
+    expect(html).toContain(language === "en" ? "Global limit reached" : "동시 실행 한도에 도달");
   }
   applyAppLocale("en"); await i18n.changeLanguage("en");
 });

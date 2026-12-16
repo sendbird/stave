@@ -178,3 +178,28 @@ describe("asks that repeat without progress", () => {
     expect(eventsOf(f, row.id).every((event) => event.status === "followedUp")).toBe(true);
   });
 });
+
+test("an unanswered stage gets just its scheduled quiet check after the first assessment failed", async () => {
+  let failed = false;
+  const f = fixture({ duringPlanner: async () => {
+    if (!failed) { failed = true; throw new Error("Not logged in."); }
+  } });
+  f.service.start();
+  const row = f.responsibility("running");
+  f.observations.set(row.id, asks());
+  await f.settle();
+  expect(f.automatic()[0]?.state).toBe("failed");
+  expect(f.responsibilities.events.askCovered(row.id)).toBe(false);
+  f.advance(minutes(59));
+  await f.settle();
+  expect(f.planner).toHaveLength(1);
+  f.advance(minutes(1));
+  await f.settle();
+  f.advance(minutes(61));
+  await f.settle();
+  expect(f.planner).toHaveLength(2);
+  expect(eventsOf(f, row.id).map(event => [event.kind, event.status])).toEqual([
+    ["stageAsksUser", "failed"], ["waitExpired", "followedUp"],
+  ]);
+  expect(f.responsibilities.snapshot().responsibilities[0]?.failedFollowUpId).toBeUndefined();
+});

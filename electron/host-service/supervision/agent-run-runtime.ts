@@ -1822,11 +1822,11 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
       if (adaptive?.decision) recordEvent(agentRun, { kind: "resource-decision", idempotencyKey: `${agentRun.id}:resource-decision:${adaptive.requestSequence ?? `auto:${agentRun.turnCount}`}`, detail: adaptive.decision });
       return applyChange(startChange);
     };
-    const pinnedReply = Boolean(replyFiles?.length);
+    const guardedReply = Boolean(beforeDispatch || replyFiles?.length);
     const budgetUnavailable = "The shared turn budget is unavailable. Wait for helpers to finish or stop one, or start a new Run.";
-    // Pinned replies prepare their context without touching the run. Charge the turn
+    // Guarded replies prepare their context without touching the run. Charge the turn
     // only at prompt persistence, after both the task gate and the delivery guard.
-    const started = pinnedReply ? { agentRun: startChange.agentRun, stages: [
+    const started = guardedReply ? { agentRun: startChange.agentRun, stages: [
       ...aggregate.stages.filter((record) => !startChange.upserts.some((next) => stageKey(next) === stageKey(record))),
       ...startChange.upserts,
     ] } : recordStart();
@@ -1835,7 +1835,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
       await markStartFailure(agentRun.id, budgetUnavailable);
       return;
     }
-    let startRecorded = !pinnedReply;
+    let startRecorded = !guardedReply;
     const identity = { agentRunId: agentRun.id, stageId: before.stageId, attempt: before.attempt };
     // The wait as it stood before this turn: a wake or an expired wait is gone from `started`.
     const priorWait = currentEventWait(agentRun, before);
@@ -1873,7 +1873,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
         prompt,
         // Read here, inside the turn's start: attachments that cannot be read fail this turn's start.
         initialContext: turnInitialContext(agentRun, isContinuation, replyFiles ?? initialFiles?.files),
-        ...(pinnedReply ? { beforePromptPersist: () => {
+        ...(guardedReply ? { beforePromptPersist: () => {
           beforeDispatch?.();
           if (!recordStart()) refuse(budgetUnavailable);
           startRecorded = true;
@@ -2903,7 +2903,9 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
       await deps.runSupervisedTurn({ workspaceId: run.workspaceId, taskId: run.leadTaskId, prompt: text, admissionPriority: "user", ...(turnId ? { turnId } : {}),
         fingerprint: { providerId: snapshot.providerId, model: snapshot.model } as AgentRunFingerprint,
         runtimeOptions: runAccountOptions(run, store.resourceConfig?.(run.id)), retrievedContextParts: [],
-        ...(fileContexts?.length ? { initialContext: { fileContexts }, beforePromptPersist: () => guard?.(requireAggregate(agentRunId).agentRun) } : {}) });
+        ...(fileContexts?.length ? { initialContext: { fileContexts } } : {}),
+        // Providing this hook also opts file-only replies into the task control gate.
+        ...(guard || fileContexts?.length ? { beforePromptPersist: () => guard?.(requireAggregate(agentRunId).agentRun) } : {}) });
     }),
     reply: (args, guard) => enqueueRun(args.agentRunId, async () => {
       const aggregate = requireAggregate(args.agentRunId);

@@ -1,11 +1,14 @@
+import { SearchablePicker, type SearchablePickerOption } from "@/components/layout/settings-searchable-picker";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
-import { TarsCleanupEntry } from "./TarsBatchCard";
 import { ReportArtifactLink } from "@/components/agent-runs/ReportArtifactLink";
 import { isLocalPreviewUrl, savedHtmlReference } from "@/lib/agent-runs/artifacts";
-import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowUpRight, ChevronRight, MessageCircleReply, FileDiff, FileText, FolderTree, GitPullRequest, GripVertical, Link2, PanelRight, SearchCheck, type LucideIcon } from "lucide-react";
+import { useLayoutEffect, useCallback, useMemo, useId, useImperativeHandle, useRef, useState, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from "react";
+import { ToggleGroup } from "@/components/aui/components/ToggleGroup";
+import { InformationListSearchField } from "@/components/layout/information-list-search-field";
+import { ArrowLeft, ArrowUpRight, ChevronRight, MessageCircleReply, FileDiff, FileText, FolderTree, GitPullRequest, GripVertical, Link2, PanelRight, SearchCheck, type LucideIcon } from "lucide-react";
 import { i18n, useTranslation } from "@/i18n";
 import { Button, ExternalAnchor } from "@/components/ui";
+import { tarsProfileIdOf } from "@/lib/tars/profile-id";
 import { tarsNextAction } from "@/lib/tars/card-view";
 import { Popover } from "@/components/aui/components/Popover";
 import { StateMark } from "@/components/aui/components/StateMark";
@@ -39,14 +42,22 @@ export { TarsCardActions, TarsTrayCard } from "./TarsWorkCard";
 
 /** Every tray control goes through the view's host action path; opening and folding are view-only. */
 export interface TarsTrayActions {
+  /** A link only for work still present in this profile's tray. */
+  currentWorkId?: string;
+  prerequisiteLink?: (from: TarsResponsibility, id: string) => (() => void) | undefined;
+  readFailed?: boolean;
   busy: boolean;
-  onFollowUp?: (row: TarsResponsibility) => void;
+  agentNameOf?: (id: string) => string | undefined;
+  onFollowUp?: (row: TarsResponsibility, checkId?: string) => void;
   onAct: (row: TarsResponsibility, operation: TarsControlOperation) => void;
   onConfirm: (decision: TarsTrayDecision) => void;
   /** Opens the work's task, or the task a request waits in (`request`: a helper's task, in the workspace it runs in). */
   onOpenTask: (row: TarsResponsibility, request?: { taskId: string; workspaceId: string }) => void;
   /** Shows the work's waiting decision card in the conversation, where it is answered; absent, such a card offers Open task. */
   onViewProgress?: (row: TarsResponsibility, run: AgentRunDetail) => void;
+  helperRuns?: ReadonlyMap<string, readonly AgentRunDetail[]>;
+  workRequests?: ReadonlyMap<string, readonly SearchablePickerOption[]>;
+  onChooseRequest?: (work: string, id: string) => void;
   onAnswer?: (row: TarsResponsibility) => void;
   onShowInBridge: (target: BridgeFocusTarget) => void;
   /** Opens the side view; absent where there is none (a card then has no report, request, timeline or changes link). */
@@ -64,6 +75,7 @@ export interface TarsTrayLaneClearing { clearable: number; hidden: number; onUnd
 
 /** Clear for the Done lane and for the outputs list; absent on bridges without clearing. */
 export interface TarsTrayClearing {
+  onCleanup?: () => void;
   busy: boolean;
   done: TarsTrayLaneClearing;
   outputs: TarsTrayLaneClearing;
@@ -79,10 +91,12 @@ export interface TarsTrayClearing {
 function TarsLaneTools({ scope, clearing }: { scope: "done" | "outputs"; clearing: TarsTrayClearing }) {
   const { t } = useTranslation(["shell"]);
   const lane = clearing[scope];
-  if (!lane.clearable && !lane.onUndo && !(scope === "done" && typeof window !== "undefined" && window.api?.tars?.batch)) return null;
+  if (!lane.clearable && !lane.onUndo && !(scope === "done" && clearing.onCleanup)) return null;
   const label = t(scope === "done" ? "shell:tars.clear.lane.clearDone" : "shell:tars.clear.lane.clearOutputs");
   return <div className={sx(clearStyles.laneActions)} data-tars-lane-tools={scope}>
-    {scope === "done" ? <TarsCleanupEntry /> : null}
+    {scope === "done" && clearing.onCleanup ? <div data-tars-cleanup-entry="">
+      <Button variant="ghost" size="xs" aria-haspopup="dialog" data-tars-cleanup-open="" onClick={clearing.onCleanup}>{t("shell:tars.batch.entry")}</Button>
+    </div> : null}
     {lane.onUndo ? <Button variant="ghost" size="xs" disabled={clearing.busy} data-tars-lane-undo={scope} onClick={lane.onUndo}>{t("shell:tars.clear.undo")}</Button> : null}
     {lane.clearable ? <Button variant="ghost" size="xs" disabled={clearing.busy} aria-label={label} title={label} data-tars-lane-clear={scope}
       onClick={() => clearing.onClear(scope)}>{t("shell:tars.clear.lane.clear")}</Button> : null}
@@ -133,13 +147,13 @@ export function tarsTrayLaneCount(counts: TarsTrayModel["counts"], lane: TarsLan
 
 function IndicatorLabel({ counts, status }: { counts: TarsTrayModel["counts"]; status: TarsTrayStatus }) {
   return <span className={sx(styles.indicator)} data-tars-tray-indicator={status}>
-    {status === "ready" && counts.needsYou > 0 ? <StatusDot tone="warning" size="sm" /> : null}
+    {status === "stale" || status === "ready" && counts.needsYou > 0 ? <StatusDot tone="warning" size="sm" /> : null}
     {describeTarsTrayCounts(counts, status)}
   </span>;
 }
 
-/** The tray body before a successful read: checking, or a read that failed (the view's error bar offers Retry). */
-export function TarsTrayStatusNote({ status }: { status: Exclude<TarsTrayStatus, "ready"> }) {
+/** The tray body before a successful read: checking, or a read that failed (the view's notice offers Retry). */
+export function TarsTrayStatusNote({ status }: { status: Exclude<TarsTrayStatus, "ready" | "stale"> }) {
   const { t } = useTranslation(["shell"]);
   return <p className={sx(styles.empty)} role="status" data-tars-tray-status={status}>{t(`shell:tars.tray.body.${status}`)}</p>;
 }
@@ -264,14 +278,22 @@ export function TarsOutputList({ outputs, onOpenSide }: { outputs: readonly Tars
 }
 
 /** A project disclosure counts the work cards (or outputs) under it, as a lane header does. */
-function TarsProjectGroups<T>({ items, pathOf, projects, render }: {
+function TarsProjectGroups<T>({ items, pathOf, projects, render, keepVisible, pages }: {
+  pages?: Map<string, number>;
+  keepVisible?: (item: T) => boolean;
   items: readonly T[]; pathOf: (item: T) => string | null | undefined; projects: readonly TarsTrayProject[]; render: (items: T[]) => ReactNode;
 }) {
   const { t } = useTranslation(["shell"]);
   const id = useId();
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const [limits, setLimits] = useState(() => new Map(pages));
   return groupTarsTrayItems(items, pathOf, projects).map((group, index) => {
     const open = !folded.has(group.key);
+    const limit = limits.get(group.key) ?? DONE_PAGE_SIZE;
+    let shown = 0;
+    const visible = keepVisible && group.items.length > limit
+      ? group.items.filter(item => keepVisible(item) || shown++ < limit) : group.items;
+    const remaining = group.items.length - visible.length;
     const panelId = `${id}-${index}`;
     return <section key={group.key} data-tars-project={group.key}>
       <Button variant="ghost" size="sm" xstyle={styles.projectTrigger} aria-expanded={open} aria-controls={panelId}
@@ -280,7 +302,18 @@ function TarsProjectGroups<T>({ items, pathOf, projects, render }: {
         <span className={sx(styles.projectName)} title={group.key}>{group.label ?? t("shell:tars.tray.grouping.unknown")}</span>
         <span className={sx(styles.sectionCount)} data-tars-project-count={group.items.length}>{group.items.length}</span>
       </Button>
-      <div id={panelId} hidden={!open}>{render(group.items)}</div>
+      <div id={panelId} hidden={!open}>
+        {render(visible)}
+        {remaining ? <div className={sx(styles.search)}>
+          <Button variant="secondary" size="sm" data-tars-more-project={group.key}
+            onClick={() => {
+              pages?.set(group.key, limit + DONE_PAGE_SIZE);
+              setLimits(previous => new Map(previous).set(group.key, limit + DONE_PAGE_SIZE));
+            }}>
+            {t("shell:tars.tray.moreDone", { count: remaining })}
+          </Button>
+        </div> : null}
+      </div>
     </section>;
   });
 }
@@ -339,6 +372,13 @@ export function TarsOutputsButton({ outputs, clearing, onOpenSide, grouped = fal
 }) {
   const { t } = useTranslation(["shell"]);
   const projects = useTarsTrayProjects();
+  const sources = new Map<string, { title: string; responsibilityId: string; labels: string[] }>();
+  for (const output of outputs) {
+    if (output.kind !== "link" || !output.agentRunId) continue;
+    const source = sources.get(output.agentRunId);
+    if (source) source.labels.push(output.label);
+    else sources.set(output.agentRunId, { title: output.title, responsibilityId: output.responsibilityId, labels: [output.label] });
+  }
   const [open, setOpen] = useState(false);
   // Opening an output in the side view leaves the list, as following a link does.
   const openSide = onOpenSide ? (target: TarsSideViewTarget) => { setOpen(false); onOpenSide(target); } : undefined;
@@ -348,6 +388,18 @@ export function TarsOutputsButton({ outputs, clearing, onOpenSide, grouped = fal
     trigger={<span className={sx(styles.indicator)} data-tars-outputs-button={outputs.length}>{t("shell:tars.tray.outputsButton.label", { count: outputs.length })}</span>}
     triggerProps={{ size: "sm" }} headerActions={clearing ? <TarsLaneTools scope="outputs" clearing={clearing} /> : undefined} xstyle={styles.popover}>
     <div className={sx(styles.popoverBody, textWrap.keepAll)} data-tars-outputs-panel="">
+      {sources.size && openSide ? <div className={sx(styles.search)}>
+        <SearchablePicker aria-label={t("shell:tars.tray.outputRun")}
+          trigger={<Button size="xs" variant="secondary" data-tars-output-source="" />}
+          triggerContent={<>{t("shell:tars.tray.outputRun")}<ChevronRight aria-hidden /></>}
+          placeholder={t("shell:tars.tray.outputRun")} searchPlaceholder={t("shell:tars.tray.sourceSearch")}
+          emptyText={t("shell:tars.tray.noMatch")} popupXstyle={styles.popover}
+          options={Array.from(sources, ([value, output]) => ({ value, label: output.title, detail: value, keywords: [value, output.responsibilityId, ...output.labels] }))}
+          onSelect={agentRunId => {
+            const source = sources.get(agentRunId);
+            if (source) openSide({ responsibilityId: source.responsibilityId, agentRunId, kind: "timeline" });
+          }} />
+      </div> : null}
       {clearing ? <TarsLaneNote scope="outputs" clearing={clearing} /> : null}
       {!outputs.length && clearing?.outputs.hidden ? null : grouped && pathOf && outputs.length > 0
         ? <TarsProjectGroups items={outputs} pathOf={pathOf} projects={projects} render={(items) => <TarsOutputList outputs={items} onOpenSide={openSide} />} />
@@ -364,40 +416,160 @@ function useTarsTrayProjects(): readonly TarsTrayProject[] {
   return repositoryPath ? [...registered, { repositoryPath, repositoryName: repositoryName ?? "" }] : registered;
 }
 
-export function TarsTray({ model, actions, clearing, surface = "canvas", grouped }: {
+const DONE_PAGE_SIZE = 12;
+
+export type TrayMemory = { query: string; scope: TarsLane | "all"; doneLimit: number; pages: Map<string, number>; top: number };
+
+export function TarsTray({ model, actions, clearing, surface = "canvas", grouped, clearSearchRef, memory }: {
   model: TarsTrayModel; actions: TarsTrayActions; clearing?: TarsTrayClearing; surface?: TarsTraySurface; grouped: boolean;
+  clearSearchRef?: Ref<() => void>;
+  memory?: RefObject<TrayMemory | null>;
 }) {
   const { t } = useTranslation(["shell"]);
   const projects = useTarsTrayProjects();
-  const queued = Object.values(model.lanes).flat().filter((card) => card.queue);
+  const [savedQuery, setQuery] = useState(() => memory?.current?.query ?? "");
+  const [savedScope, setScope] = useState<TarsLane | "all">(() => memory?.current?.scope ?? "all");
+  // Follow a chain without changing the saved search or the conversation's selected work.
+  const [trail, setTrail] = useState<string[]>([]);
+  const previous = trail.at(-2);
+  const target = trail.at(-1);
+  const query = target ? "" : savedQuery;
+  const scope = target ? "all" : savedScope;
+  const [pages] = useState(() => memory?.current?.pages ?? new Map<string, number>());
+  const list = useRef<HTMLDivElement>(null);
+  const attachList = useCallback((element: HTMLDivElement | null) => {
+    list.current = element;
+    if (!element) return;
+    element.scrollTop = memory?.current?.top ?? 0;
+    return () => {
+      if (memory?.current) memory.current.top = element.scrollTop;
+      list.current = null;
+    };
+  }, [memory]);
+  // External shortcuts can reveal a filtered-out card without lifting every keystroke into the conversation.
+  useImperativeHandle(clearSearchRef, () => () => { setTrail([]); setQuery(""); setScope("all"); }, []);
+  const [focused, setFocused] = useState(false);
+  const search = useRef<HTMLInputElement>(null);
+  const [doneLimit, setDoneLimit] = useState(() => memory?.current?.doneLimit ?? DONE_PAGE_SIZE);
+  useLayoutEffect(() => {
+    if (memory) memory.current = { query: savedQuery, scope: savedScope, doneLimit, pages, top: list.current?.scrollTop ?? 0 };
+  }, [memory, savedQuery, savedScope, doneLimit, pages]);
+  const term = query.trim().toLowerCase();
+  const words = term.split(/\s+/);
+  const all = useMemo(() => Object.values(model.lanes).flat(), [model.lanes]);
+  const byId = useMemo(() => new Map(all.map(card => [card.row.id, card.row])), [all]);
+  const back = previous && byId.get(previous);
+  const pendingFocus = useRef<string | null>(null);
+  const prerequisiteLink: TarsTrayActions["prerequisiteLink"] = (from, id) => {
+    const row = byId.get(id);
+    if (!row || id === from.id || tarsProfileIdOf(row) !== tarsProfileIdOf(from)) return;
+    return () => {
+      pendingFocus.current = id;
+      setTrail(current => current.at(-1) === from.id ? [...current, id] : [from.id, id]);
+    };
+  };
+  useLayoutEffect(() => {
+    const id = pendingFocus.current;
+    if (!id) return;
+    const card = list.current?.querySelector<HTMLElement>(`[data-tars-card="${CSS.escape(id)}"]`);
+    if (!card) { pendingFocus.current = null; search.current?.focus(); return; }
+    const group = card.closest("[data-tars-project]")?.querySelector<HTMLElement>(":scope > button[aria-expanded='false']");
+    // Focusing the task button would open its tooltip over the return control.
+    const focusHeading = () => {
+      pendingFocus.current = null;
+      const heading = card.querySelector<HTMLElement>("[data-tars-work-heading]");
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: "center" });
+    };
+    if (!group) return focusHeading();
+    group.click();
+    const frame = requestAnimationFrame(focusHeading);
+    return () => cancelAnimationFrame(frame);
+  }, [trail]);
+  const projectNames = term ? new Map(projects.map(project => [project.repositoryPath, project.repositoryName])) : null;
+  const matches = (card: TarsTrayCardModel) => {
+    const { row } = card;
+    const fields = [row.title, row.id, row.taskId, card.branch, row.repositoryPath, projectNames?.get(row.repositoryPath),
+      row.agentId, row.agentId && actions.agentNameOf?.(row.agentId)].map(value => value?.toLowerCase());
+    return words.every(word => fields.some(value => value?.includes(word)));
+  };
+  const lanes = LANES.filter(lane => scope === "all" || scope === lane)
+    .map(lane => ({ lane, cards: term ? model.lanes[lane].filter(matches) : model.lanes[lane] }));
+  // Moves refer to the global queue. A filtered neighbor may be several positions away.
+  const queued = all.filter(card => card.queue);
+  const filtered = savedQuery.trim() || queued.some(card => savedScope !== "all" && card.lane !== savedScope);
+  const currentActions = target ? { ...actions, currentWorkId: target } : actions;
+  const visibleActions = { ...currentActions, prerequisiteLink, onMove: filtered ? undefined : actions.onMove };
   // Reordering needs the host's move path and something to reorder with.
-  const sortable = Boolean(actions.onMove) && queued.length > 1;
+  const sortable = Boolean(visibleActions.onMove) && queued.length > 1;
   useSortableListMonitor({
     isListMatch: (listId) => listId === QUEUE_LIST_ID,
     onReorder: (event) => {
       const source = queued.find((card) => card.row.id === event.sourceId);
       const move = source ? tarsQueueDropMove(queued.map((card) => card.row), event.sourceId, event.targetId, event.closestEdge === "bottom" ? "bottom" : "top") : null;
-      if (source && move && !actions.busy) actions.onMove?.(source.row, move, "drag");
+      if (source && move && !actions.busy) visibleActions.onMove?.(source.row, move, "drag");
     },
   });
   const renderCards = (cards: readonly TarsTrayCardModel[]) => <ul className={sx(styles.cards)}>
-    {cards.map((card) => card.queue ? <TarsQueuedCardItem key={card.row.id} card={card} actions={actions} sortable={sortable} />
-      : <li key={card.row.id} className={sx(styles.cardItem)}><TarsTrayCard card={card} actions={actions} /></li>)}
+    {cards.map((card) => card.queue ? <TarsQueuedCardItem key={card.row.id} card={card} actions={visibleActions} sortable={sortable} />
+      : <li key={card.row.id} className={sx(styles.cardItem)}><TarsTrayCard card={card} actions={currentActions}
+        deferDetail={card.lane === "done" && !card.reviewPending && model.lanes.done.length > DONE_PAGE_SIZE} /></li>)}
   </ul>;
-  return <div data-tars-tray="">
-    {LANES.map((lane) => {
-      const cards = model.lanes[lane];
-      if (!cards.length && (lane !== "done" || !(clearing?.done.hidden || clearing?.done.onUndo || clearing?.done.error ||
-        (clearing && typeof window !== "undefined" && window.api?.tars?.batch)))) return null;
-      return <section key={lane} data-tars-tray-lane={lane}>
-        <TarsLaneHeader lane={lane} count={tarsTrayLaneCount(model.counts, lane)} surface={surface} pending={cards.filter((card) => card.reviewPending).length}
-          tools={lane === "done" && clearing ? <TarsLaneTools scope="done" clearing={clearing} /> : undefined} />
-        {lane === "done" && clearing ? <TarsLaneNote scope="done" clearing={clearing} /> : null}
-        {cards.length ? grouped ? <>
-            <TarsProjectGroups items={cards.filter((card) => !card.queue)} pathOf={(card) => card.row.repositoryPath} projects={projects} render={renderCards} />
-            {cards.some((card) => card.queue) ? <><p className={sx(styles.empty)}>{t("shell:tars.tray.grouping.queue")}</p>{renderCards(cards.filter((card) => card.queue))}</> : null}
-        </> : renderCards(cards) : null}
-      </section>;
-    })}
+  const showFilters = all.length >= 6 || query || focused || scope !== "all";
+  return <div data-tars-tray="" className={sx(styles.tray)}>
+    {target ? <div className={sx(styles.filters)}>
+      <Button variant="ghost" size="sm" data-tars-back-to-work="" xstyle={styles.projectTrigger}
+        onClick={() => {
+          pendingFocus.current = back ? back.id : null;
+          setTrail(current => current.length > 2 && back ? current.slice(0, -1) : []);
+        }}>
+        <ArrowLeft aria-hidden /><span className={sx(styles.projectName)}>{back
+          ? t("shell:tars.tray.backToWork", { title: back.title }) : t("shell:tars.tray.backToList")}</span>
+      </Button>
+    </div> : showFilters ? <div className={sx(styles.filters)} data-tars-filters="">
+      <InformationListSearchField inputRef={search} query={query} onQueryChange={value => {
+        setQuery(value);
+        list.current?.scrollTo(0, 0);
+      }} onFocusChange={setFocused}
+        label={t("shell:tars.tray.search")} placeholder={t("shell:tars.tray.search")} clearLabel={t("shell:tars.tray.clearSearch")} />
+      <ToggleGroup density="compact" aria-label={t("shell:tars.tray.filterByState")} value={[scope]}
+        options={[{ value: "all", label: t("shell:tars.tray.all") }, ...LANES.map(lane => ({
+          value: lane, label: t(`shell:tars.tray.lanes.${lane}`),
+        }))]}
+        onValueChange={([value]) => {
+          setScope(LANES.find(lane => lane === value) ?? "all");
+          list.current?.scrollTo(0, 0);
+        }} />
+    </div> : null}
+    <div ref={attachList} className={sx(styles.list)} data-tars-tray-list="">
+      {term && lanes.every(({ cards }) => !cards.length) ? <div className={sx(styles.empty, styles.recovery)}>
+        <span role="status">{t("shell:tars.tray.noMatch")}</span>
+        <Button size="xs" variant="secondary" onClick={() => {
+          if (scope !== "all") setScope("all"); else setQuery("");
+          search.current?.focus();
+        }}>{t(scope !== "all" ? "shell:tars.tray.findAll" : "shell:tars.tray.clearSearch")}</Button>
+      </div> : null}
+      {!term && scope !== "all" && !model.lanes[scope].length ? <p role="status" className={sx(styles.empty)}>{t(`shell:tars.tray.emptyLane.${scope}`)}</p> : null}
+      {lanes.map(({ lane, cards: matching }) => {
+        const tools = lane === "done" && !savedQuery.trim() ? clearing : undefined;
+        if (!matching.length && !(tools?.done.hidden || tools?.done.onUndo || tools?.done.error || tools?.onCleanup)) return null;
+        // Never hide a pending review. Grouped lists need every project and its full count.
+        let shown = 0;
+        const cards = lane === "done" && !grouped && matching.length > doneLimit
+          ? matching.filter(card => card.row.id === target || card.reviewPending || shown++ < doneLimit) : matching;
+        const remaining = matching.length - cards.length;
+        return <section key={lane} data-tars-tray-lane={lane}>
+          <TarsLaneHeader lane={lane} count={term ? matching.length : tarsTrayLaneCount(model.counts, lane)} surface={surface} pending={cards.filter((card) => card.reviewPending).length}
+            tools={tools ? <TarsLaneTools scope="done" clearing={tools} /> : undefined} />
+          {tools ? <TarsLaneNote scope="done" clearing={tools} /> : null}
+          {cards.length ? grouped ? <>
+              <TarsProjectGroups pages={lane === "done" ? pages : undefined} items={cards.filter((card) => !card.queue)} pathOf={(card) => card.row.repositoryPath} keepVisible={lane === "done" ? card => card.row.id === target || Boolean(card.reviewPending) : undefined} projects={projects} render={renderCards} />
+              {cards.some((card) => card.queue) ? <><p className={sx(styles.empty)}>{t("shell:tars.tray.grouping.queue")}</p>{renderCards(cards.filter((card) => card.queue))}</> : null}
+          </> : renderCards(cards) : null}
+          {remaining ? <div className={sx(styles.search)}><Button variant="secondary" size="sm" data-tars-show-more=""
+            onClick={() => setDoneLimit(limit => limit + DONE_PAGE_SIZE)}>{t("shell:tars.tray.moreDone", { count: remaining })}</Button></div> : null}
+        </section>;
+      })}
+    </div>
   </div>;
 }

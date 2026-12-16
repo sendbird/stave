@@ -48,6 +48,8 @@ export const tarsSideViewStyles = stylex.create({
    * heading starts a visibly new part instead of running on from the panel
    * above it. Inside a section, lines keep the compact 8px stack.
    */
+  compareTrigger: { cursor: "pointer", fontSize: vars["--aui-font-size-row"], lineHeight: vars["--aui-line-height-control"] },
+  comparison: { display: "grid", minWidth: 0, gridTemplateColumns: "minmax(0, 1fr)", gap: vars["--aui-space-12"], paddingBlockStart: vars["--aui-space-12"] },
   stack: { display: "flex", flexDirection: "column", gap: vars["--aui-space-24"], minWidth: 0 },
   section: { display: "flex", flexDirection: "column", gap: vars["--aui-space-8"], minWidth: 0 },
   /** The AUI #809 in-surface section title: 15/500. */

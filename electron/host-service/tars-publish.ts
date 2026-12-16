@@ -159,8 +159,10 @@ async function inspect(row: TarsResponsibility, ports: TarsPublishPorts): Promis
   const workspace = row.executionWorkspaceId ? await ports.resolveWorkspace(row) : null;
   if (!workspace) return stop("noWorkspace", "The work's execution workspace is no longer available.");
   facts.cwd = workspace.path;
-  facts.sourceBase = workspace.base;
-  facts.base = row.publication?.base ?? workspace.base;
+  // File consumers start at the verified remote branch, which can differ from the requester's branch.
+  const sourceBase = row.mergedBase?.branch ?? workspace.base;
+  facts.sourceBase = sourceBase;
+  facts.base = row.publication?.base ?? sourceBase;
   facts.repository = workspace.repositoryName;
   const git = (args: readonly string[]) => ports.run("git", args, workspace.path);
   const current = await git(["rev-parse", "--abbrev-ref", "HEAD"]);
@@ -168,9 +170,9 @@ async function inspect(row: TarsResponsibility, ports: TarsPublishPorts): Promis
   // A rule-following name git refused falls back to `tars/<id>` (tars-host prepareWorkspace); both are this work's own.
   const fallback = `tars/${row.id}`;
   if (current.stdout.trim() === fallback && head !== fallback) facts.head = fallback;
-  if (!workspace.base || workspace.base === facts.head) return stop("wrongBranch", "The source branch is unavailable or is the work's branch.");
+  if (!sourceBase || sourceBase === facts.head || (row.mergedBase && facts.base !== sourceBase)) return stop("wrongBranch", "The source branch is unavailable or is the work's branch.");
   if (current.stdout.trim() !== facts.head) return stop("wrongBranch", `The workspace is on ${current.stdout.trim() || "a detached HEAD"}, not the work's branch ${facts.head}.`);
-  if (row.publication && (workspace.base !== (row.publication.sourceBase ?? row.publication.base) || facts.head !== row.publication.branch))
+  if (row.publication && (sourceBase !== (row.publication.sourceBase ?? row.publication.base) || facts.head !== row.publication.branch))
     return stop("wrongBranch", "The publication target changed. Restore the confirmed head and base before retrying.");
   const remote = await git(["remote", "get-url", "origin"]);
   const origin = remote.ok ? parseGitRemoteRepository(remote.stdout) : null;
@@ -179,7 +181,7 @@ async function inspect(row: TarsResponsibility, ports: TarsPublishPorts): Promis
   if (!refs) return stop("baseUnavailable", "Could not read branches from origin.");
   if (!refs.commits.has(`refs/heads/${facts.base}`)) {
     // A base origin does not have is replaced by origin's default branch without asking; the publication records the change.
-    if (row.publication?.url || row.publication?.number || !refs.defaultBranch || refs.defaultBranch === facts.head)
+    if (row.mergedBase || row.publication?.url || row.publication?.number || !refs.defaultBranch || refs.defaultBranch === facts.head)
       return stop("baseUnavailable", "The pull request base is missing and cannot be switched to the remote default.");
     facts.missingBase = facts.base;
     facts.base = refs.defaultBranch;

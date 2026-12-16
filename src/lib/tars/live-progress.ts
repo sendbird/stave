@@ -201,6 +201,7 @@ function describeEvent(agentRun: AgentRun, event: AgentRunEvent): EventSentence 
  * other change out of the list.
  */
 export function selectTarsRecentProgress(detail: AgentRunDetail, limit = TARS_RECENT_PROGRESS_LIMIT): TarsProgressEntry[] {
+  if (limit <= 0) return [];
   const entries: TarsProgressEntry[] = [];
   for (const event of [...detail.events].sort((a, b) => b.sequence - a.sequence)) {
     if (entries.length >= limit) break;

@@ -75,6 +75,10 @@ function Report({ report, window, onOpenWork }: { report: TarsUsageReport; windo
               <RowFigures metrics={metrics} />
               <span className={sx(styles.rowMetaText)}>{[repositoryLabel(work.repositoryPath), ...work.modelIds[window]].join(" · ")}</span>
             </p>
+            {work.helperUsage?.[window].turns ? <p className={sx(styles.rowMeta)} data-tars-helper-usage="">
+              <span className={sx(styles.rowMetaText)}>{t("shell:tars.tray.helperShare")}</span>
+              <RowFigures metrics={work.helperUsage[window]} />
+            </p> : null}
           </li>;
         })}</ul>
       </section>
@@ -94,7 +98,7 @@ function Report({ report, window, onOpenWork }: { report: TarsUsageReport; windo
     {/* What the figures leave out, said where they are read. */}
     <ul className={sx(styles.notes)} data-tars-usage-notes="">
       <li className={sx(styles.note)}>{report.replies ? t("shell:tars.usage.replies", { count: report.replies[window] }) : t("shell:tars.usage.repliesUnread")}</li>
-      <li className={sx(styles.note)}>{t("shell:tars.usage.helpers")}</li>
+      <li className={sx(styles.note)}>{t(report.includesHelpers ? "shell:tars.tray.included" : "shell:tars.usage.helpers")}</li>
       <li className={sx(styles.note)}>{t("shell:tars.usage.period.localTime")}</li>
       {report.truncated ? <li className={sx(styles.note)}>{t("shell:tars.usage.truncated")}</li> : null}
       {report.omittedWorks ? <li className={sx(styles.note)}>{t("shell:tars.usage.omittedWorks", { count: report.omittedWorks })}</li> : null}

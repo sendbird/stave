@@ -1,10 +1,10 @@
 import { i18n, type I18nKey } from "@/i18n/runtime";
-import { formatDuration, formatTime } from "@/i18n/format";
+import { formatDuration, formatNumber, formatTime } from "@/i18n/format";
 import { describeAgentRunStatus } from "@/lib/agent-runs/agent-run-status";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
 import type { WorkState } from "@/components/aui/components/state-vocabulary";
 import { tarsSummaryExcerpt } from "./completion-summary";
-import { describeTarsMergeArchiveReasons } from "./detail";
+import { describePrerequisite, describeTarsMergeArchiveReasons } from "./detail";
 import type { TarsLiveProgress } from "./live-progress";
 import { TARS_NEXT_ACTOR, tarsNextStep, type TarsNextActor, type TarsNextCode } from "./next-step";
 import { tarsRecordedChangeCount } from "./outputs-model";
@@ -22,7 +22,7 @@ import { isTarsTaskOperation, type TarsControlOperation, type TarsResponsibility
  * only this window knows (the run it read, the turn it observes).
  */
 
-type CardFacts = Pick<TarsTrayCard, "row" | "attention" | "controls" | "run"> & Partial<Pick<TarsTrayCard, "followUp" | "progress">>;
+type CardFacts = Pick<TarsTrayCard, "row" | "attention" | "controls" | "run"> & Partial<Pick<TarsTrayCard, "followUp" | "progress" | "queue">>;
 
 /** Why publishing a ready result failed, in the host's reason for it, and what the user can do. */
 export function describeTarsPublishFailure(row: Pick<TarsResponsibility, "publication">): string {
@@ -89,13 +89,13 @@ const FIXED_LINE = {
   unmet: "shell:tars.next.unmet", loop: "shell:tars.next.loop", expired: "shell:tars.next.expired", stopped: "shell:tars.next.stopped",
   taskGone: "shell:tars.next.taskGone", scopeGone: "shell:tars.next.scopeGone", notVerified: "shell:tars.next.notVerified", userRunEnded: "shell:tars.next.userRunEnded",
   mergedDifferentHead: "shell:tars.next.mergedDifferentHead",
-  staleVerification: "shell:tars.next.staleVerification", preparationFailed: "shell:tars.next.preparationFailed", workingChangesGone: "shell:tars.next.workingChangesGone",
+  assessmentFailed: "shell:tars.next.assessmentFailed", staleVerification: "shell:tars.next.staleVerification", mergedBaseUnavailable: "shell:tars.next.mergedBaseUnavailable", preparationFailed: "shell:tars.next.preparationFailed", workingChangesGone: "shell:tars.next.workingChangesGone",
   taskChanged: "shell:tars.next.taskChanged", agentUnavailable: "shell:tars.next.agentUnavailable", unreadable: "shell:tars.next.unreadable",
   controlledElsewhere: "shell:tars.next.controlledElsewhere", turnStartFailed: "shell:tars.next.turnStartFailed", noReport: "shell:tars.next.noReport",
   actionFailed: "shell:tars.next.actionFailed", dailyLimit: "shell:tars.next.dailyLimit",
   dailyReset: "shell:tars.next.dailyReset", missingReservation: "shell:tars.next.missingReservation", pausedTaskChanged: "shell:tars.next.pausedTaskChanged",
   pausedRuntimeChanged: "shell:tars.next.pausedRuntimeChanged", pausedWaitExpired: "shell:tars.next.pausedWaitExpired", pausedLimitReached: "shell:tars.next.pausedLimitReached",
-  queueStorageBusy: "shell:tars.next.queueStorageBusy", queueTurn: "shell:tars.next.queueTurn", pausedByYou: "shell:tars.next.pausedByYou",
+  queueStorageBusy: "shell:tars.next.queueStorageBusy", pausedByYou: "shell:tars.next.pausedByYou",
   stoppedInTask: "shell:tars.next.stoppedInTask", takenOver: "shell:tars.next.takenOver", yourTurn: "shell:tars.next.yourTurn",
   preparing: "shell:tars.next.preparing", helper: "shell:tars.next.helper", checkingExisting: "shell:tars.next.checkingExisting", followingUp: "shell:tars.next.followingUp",
   doneAccepted: "shell:tars.next.doneAccepted", doneFinishedByUser: "shell:tars.next.doneFinishedByUser", doneCancelled: "shell:tars.next.doneCancelled",
@@ -106,6 +106,7 @@ type WordedCode = Exclude<TarsNextCode, keyof typeof FIXED_LINE>;
 
 /** What only this window knows about running work; absent, the line says what the row and the run say. */
 export interface TarsNextView {
+  readFailed?: boolean;
   live?: Pick<TarsLiveProgress, "running" | "freshness" | "observedAt" | "stage"> | null;
   now?: number;
 }
@@ -137,6 +138,8 @@ function proposalOf(card: CardFacts): TarsTrayDecision | null {
 /** Running work: the stage in hand, or that nothing was observed, never a step it did not report. */
 function workingLine(card: CardFacts, view: TarsNextView) {
   const { live, now = Date.now() } = view;
+  if (view.readFailed || live?.running && (live.freshness === "none" || live.freshness === "stale" && live.observedAt === null))
+    return i18n.t("shell:tars.next.unconfirmed");
   if (live?.running && live.freshness === "stale" && live.observedAt !== null)
     return i18n.t("shell:tars.next.stale", { duration: formatDuration(Math.max(0, now - live.observedAt), { units: 1 }) });
   const stage = live?.stage ?? card.progress?.current ?? null;
@@ -180,8 +183,19 @@ function wordedLine(code: WordedCode, card: CardFacts, view: TarsNextView): stri
       const missing = row.stageWait?.missing?.trim();
       return missing ? i18n.t("shell:tars.next.blocker", { missing }) : i18n.t("shell:tars.next.blockerBare");
     }
+    case "queueTurn":
+      return card.queue && card.queue.total > 1 ? i18n.t("shell:tars.next.queuePosition", { position: formatNumber(card.queue.position), total: formatNumber(card.queue.total) })
+        : i18n.t("shell:tars.next.queueTurn");
+    case "queueCheckMerge":
+    case "queuePrerequisite":
+    case "queueStopped": {
+      const wait = row.queueWait;
+      return describePrerequisite(wait?.code === "prerequisite" ? wait : null);
+    }
     case "queueCapacity":
-      return row.queueWait?.code === "capacity" ? i18n.t("shell:tars.next.queueCapacity", { active: row.queueWait.active, limit: row.queueWait.limit }) : i18n.t("shell:tars.next.queueTurn");
+      if (row.queueWait?.code !== "capacity") return i18n.t("shell:tars.next.queueTurn");
+      return i18n.t(row.queueWait.scope === "profile" ? "shell:tars.next.queueProfileCapacity" : "shell:tars.next.queueCapacity",
+        { active: row.queueWait.active, limit: row.queueWait.limit });
     case "providerLimit": {
       const resumeAt = card.run?.agentRun.usageLimit?.resumeAt;
       return resumeAt ? i18n.t("shell:tars.next.providerLimit", { time: formatTime(resumeAt) }) : i18n.t("shell:tars.next.providerLimitBare");
@@ -223,10 +237,10 @@ const PRIMARY_PLAN = {
   resultFollowUpQueued: "none", repeatedResult: "report", mergedDifferentHead: "pullRequest",
   unmet: "report", loop: "report", expired: "report", stopped: "task", taskGone: "cancel", scopeGone: "cancel", notVerified: "report", userRunEnded: "resume",
   // Its run ended, so the host refuses Resume: only new verification work, asked through Tars, checks it again.
-  staleVerification: "followUp", preparationFailed: "resume", workingChangesGone: "cancel", taskChanged: "followUp", agentUnavailable: "resume", unreadable: "task",
+  assessmentFailed: "followUp", staleVerification: "followUp", mergedBaseUnavailable: "resume", preparationFailed: "resume", workingChangesGone: "cancel", taskChanged: "followUp", agentUnavailable: "resume", unreadable: "task",
   controlledElsewhere: "task", turnStartFailed: "retryStage", noReport: "retryStage", actionFailed: "report", blocker: "task", dailyLimit: "changeLimit", dailyReset: "none", missingReservation: "task",
   pausedTaskChanged: "resume", pausedRuntimeChanged: "resume", pausedWaitExpired: "resume", pausedLimitReached: "resume",
-  queueCapacity: "startNow", queueStorageBusy: "startNow", queueTurn: "startNow", pausedByYou: "resume", stoppedInTask: "resume", takenOver: "handBack",
+  queuePrerequisite: "none", queueCheckMerge: "none", queueStopped: "cancel", queueCapacity: "startNow", queueStorageBusy: "startNow", queueTurn: "startNow", pausedByYou: "resume", stoppedInTask: "resume", takenOver: "handBack",
   providerLimit: "none", eventWait: "none", yourTurn: "none", nextCheck: "none",
   preparing: "none", working: "none", helper: "none", checkingExisting: "none", followingUp: "none",
   donePullRequest: "pullRequest", doneMerged: "pullRequest", doneVerified: "report", doneAccepted: "report", doneFinishedByUser: "none", doneLaterRun: "pullRequest",
@@ -318,8 +332,11 @@ export function tarsNextAction(card: CardFacts, can: TarsCardOpeners, view: Tars
   const line = Object.hasOwn(FIXED_LINE, code) ? i18n.t(FIXED_LINE[code as keyof typeof FIXED_LINE]) : wordedLine(code as WordedCode, card, view);
   return {
     code, actor, line, actorWord: i18n.t(ACTOR_KEY[actor]),
-    mark: code === "approval" ? "approval" : code === "doneCancelled" ? "stopped" : MARK_OF[actor],
-    primary: resolvePrimary(PRIMARY_PLAN[code], card, can),
+    mark: code === "approval" ? "approval" : code === "doneCancelled" ? "stopped"
+      : code === "doneAccepted" || code === "doneFinishedByUser" || code === "doneLaterRun" ? "idle" : MARK_OF[actor],
+    primary: (code === "queuePrerequisite" || code === "queueCheckMerge") && card.row.queueWait?.code === "prerequisite" && card.row.queueWait.pullRequest
+      ? { kind: "openPullRequest", url: card.row.queueWait.pullRequest, number: null }
+      : resolvePrimary(code === "working" && view.live?.running && view.live.freshness === "stale" ? "task" : PRIMARY_PLAN[code], card, can),
   };
 }
 

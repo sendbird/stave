@@ -26,6 +26,17 @@ test.each(["en", "ko"] as const)("Activity exposes translated filters, visible t
   expect(html).toContain(locale === "en" ? "Pause" : "일시 정지");
 });
 
+test("a failed Activity read has one retry notice and no competing status", async () => {
+  await applyAppLocale("en");
+  for (const snapshot of [null, conversation]) {
+    const html = renderToStaticMarkup(<TarsActivityView conversation={snapshot} failed onReload={() => {}} responsibilities={[]} onOpenWork={() => {}} />);
+    expect(html.match(/role="alert"/g)).toHaveLength(1);
+    expect(html).toContain("Retry");
+    expect(html).not.toContain('role="status"');
+    if (snapshot) expect(html).toContain("Pause");
+  }
+});
+
 test('long Activity descriptions retain their full text in a title', async () => {
   await applyAppLocale('en');
   const question = 'Export is blocked.\n' + 'Please choose the account. '.repeat(30);

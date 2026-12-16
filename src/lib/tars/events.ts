@@ -57,6 +57,7 @@ export type TarsFollowUpReason = z.infer<typeof TarsFollowUpReasonSchema>;
 
 /**
  * `pending`: waits for main. `settled`: the host applied it without judgment.
+ * `failed`: the planner failed before it could issue a decision. No replay.
  * `followedUp`: it started its follow-up (`messageId`). `coalesced`: a newer
  * event of the same responsibility covered it. `superseded`: the work moved on,
  * ended, was paused or taken over, or the user addressed this work. `exhausted`:
@@ -64,7 +65,7 @@ export type TarsFollowUpReason = z.infer<typeof TarsFollowUpReasonSchema>;
  * (`TARS_FOLLOW_UPS_WITHOUT_PROGRESS`), or, on older rows, because a count of
  * automatic follow-ups stopped it; the event is a visible notice.
  */
-export const TarsEventStatusSchema = z.enum(["pending", "settled", "followedUp", "coalesced", "superseded", "exhausted"]);
+export const TarsEventStatusSchema = z.enum(["pending", "settled", "followedUp", "failed", "coalesced", "superseded", "exhausted"]);
 export type TarsEventStatus = z.infer<typeof TarsEventStatusSchema>;
 
 const IdSchema = z.string().trim().min(1).max(256);

@@ -269,7 +269,7 @@ test("completed follow-up waits for capacity across restart and starts once when
   const next = await f.propose("Continue only after a slot is free"); await next.confirm(); await f.tick();
   expect(f.starts()).toBe(0);
   expect(f.current.conversations.getAction(tarsConfirmationRequestId(next.message.id, 0))?.delivery?.status).toBe("queued");
-  expect((await f.current.runtime.get()).responsibilities.find(row => row.id === f.currentRow().id)?.queueWait).toEqual({ code: "capacity", active: 2, limit: 2 });
+  expect((await f.current.runtime.get()).responsibilities.find(row => row.id === f.currentRow().id)?.queueWait).toEqual({ code: "capacity", scope: "global", active: 2, limit: 2 });
   f.restart(); await f.tick(); expect(f.starts()).toBe(0);
   f.current.store.patch(first.id, f.current.store.get(first.id)!.revision, { state: "completed" }, NOW);
   await f.tick(); await f.tick(); expect(f.starts()).toBe(1);

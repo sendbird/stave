@@ -620,3 +620,76 @@ test("access returning to an open PR resumes only slow merge reads and posts no 
   expect(f.calls.slice(1).every(args => !args.at(-1)?.includes("statusCheckRollup"))).toBe(true);
   expect(f.get().mergeArchive?.state).toBe("pending");
 });
+
+test("an interrupted check returns only its reserved round and leaves a current failure across restarts", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "tars-check-")); cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "checks.sqlite");
+  const first = fixture(file);
+  first.live.statusCheckRollup = checks("FAILURE");
+  await first.watcher.tick();
+  expect(first.admit().created).toBe(1);
+  const message = first.conversations.list(50)[0]!;
+  first.conversations.claim(message.id, message.revision, first.now());
+  first.db.close();
+
+  const f = fixture(file);
+  const [failed] = f.conversations.recover(f.now());
+  expect(failed?.errorCode).toBe("interrupted");
+  expect(f.get().publication?.watch?.fixRounds).toBe(0);
+  expect(f.admit().created).toBe(0);
+  expect(f.conversations.recover(f.now())).toEqual([]);
+  f.db.close();
+
+  const next = fixture(file);
+  const snapshot = () => next.responsibilities.snapshot().responsibilities.find(row => row.id === next.row.id);
+  expect(snapshot()?.failedFollowUpId).toBe(message.id);
+  expect(next.get().publication?.watch?.fixRounds).toBe(0);
+  expect(next.admit().created).toBe(0);
+  next.advance();
+  next.live.statusCheckRollup = checks();
+  await next.watcher.tick();
+  expect(snapshot()?.failedFollowUpId).toBeUndefined();
+});
+
+test("a late failure cannot release a different head's reservation or flag its work", async () => {
+  const f = fixture();
+  f.live.statusCheckRollup = checks("FAILURE");
+  await f.watcher.tick();
+  f.admit();
+  const old = f.conversations.list(50)[0]!;
+  f.live.headRefOid = SHA2;
+  f.patch({ publication: { ...f.get().publication!, commit: SHA2 } });
+  f.advance(); await f.watcher.tick(); f.admit();
+  expect(f.get().publication?.watch?.fixRounds).toBe(2);
+  f.conversations.fail(old.id, old.revision, "Unavailable", f.now(), "reasoningFailed");
+  expect(f.get().publication?.watch?.fixRounds).toBe(2);
+  expect(f.responsibilities.snapshot().responsibilities[0]?.failedFollowUpId).toBeUndefined();
+});
+
+test("failure and release roll back together when SQLite refuses the reservation change", async () => {
+  const f = fixture();
+  f.live.statusCheckRollup = checks("FAILURE");
+  await f.watcher.tick();
+  f.admit();
+  const message = f.conversations.list(50)[0]!;
+  f.db.exec("CREATE TRIGGER reject_release BEFORE UPDATE ON tars_responsibilities BEGIN SELECT RAISE(ABORT, 'busy'); END;");
+  const fail = () => f.conversations.fail(message.id, message.revision, "Interrupted", f.now(), "interrupted");
+  expect(fail).toThrow();
+  expect(f.conversations.get(message.id)?.state).toBe("queued");
+  expect(f.get().publication?.watch?.fixRounds).toBe(1);
+  expect(f.responsibilities.events.listRecent().find(e => e.messageId === message.id)?.status).toBe("followedUp");
+  f.db.exec("DROP TRIGGER reject_release");
+  fail();
+  expect(f.get().publication?.watch?.fixRounds).toBe(0);
+});
+
+test("queued file consumers keep merge observation alive after the ordinary PR watch expires", async () => {
+  const f = fixture();
+  await f.watcher.tick(); f.advance(TARS_PR_WATCH_MS); await f.watcher.tick();
+  expect(f.get().publication?.watch?.stopped).toBe("expired");
+  f.responsibilities.create({ requestId: "next", title: "Consume changes", instruction: "Use changes", acceptanceCriteria: ["Verified"],
+    workspaceId: "source", repositoryPath: "/tmp/project", providerId: "codex", prerequisites: [{ workId: f.row.id, needsFiles: true }] }, f.now());
+  f.live.state = "MERGED";
+  await createTarsPrWatcher(f.ports).tick();
+  expect(f.get().publication?.watch?.stopped).toBe("merged");
+});

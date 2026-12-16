@@ -164,7 +164,7 @@ describe("delivery and the record", () => {
     const view = rendered(item!, { state: { sending: false, error: "Stave could not confirm this change. Check the work, then try again.", last: { operation: "approve" } } });
     expect(view.html).toContain('data-tars-agent-request-state="failed"');
     expect(view.html).toContain('role="alert"');
-    expect(view.text).toContain("Your answer was not delivered");
+    expect(view.text).toContain("Check your response");
     expect(view.text).toContain("Stave could not confirm this change. Check the work, then try again.");
     view.press("data-tars-agent-request-retry");
     expect(view.sent).toEqual([{ response: { operation: "approve" }, source: "click" }]);
@@ -209,7 +209,7 @@ describe("delivery and the record", () => {
 
 describe("the dock with agents' requests", () => {
   test("four waiting items use the existing pager, one form at a time", () => {
-    const items = itemsOf("queue").map((item) => ({ id: item.id, node: createElement(TarsAgentRequestCard, { item, state: IDLE }) }));
+    const items = itemsOf("queue").map((item) => ({ id: item.id, label: item.request.summary, node: createElement(TarsAgentRequestCard, { item, state: IDLE }) }));
     const html = renderToStaticMarkup(createElement(TarsDecisionDock, { items, busy: false, onEmptyFocus() {}, onDismiss() {} }));
     expect(tarsRecordText(html)).toContain("Waiting · 1 of 4");
     expect(html.match(/data-tars-dock-item=/g)).toHaveLength(4);

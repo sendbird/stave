@@ -1,7 +1,10 @@
-import { useId, useState, type MouseEvent, type ReactNode } from "react";
-import { ChevronRight, History, Ellipsis, FileDiff, FileText, FolderGit2, GitBranch, GitPullRequest } from "lucide-react";
+import { SearchablePicker } from "@/components/layout/settings-searchable-picker";
+import { Button as AuiButton } from "@/components/aui/components/Button";
+import { tarsDockStyles } from "./tars-decision-dock.styles";
+import { useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { CircleAlert, ChevronDown, ChevronRight, FileDiff, FileText, FolderGit2, GitBranch, GitPullRequest } from "lucide-react";
 import { i18n, useTranslation } from "@/i18n";
-import { formatDateTime, formatTimeAgo } from "@/i18n/format";
+import { formatDateTime, formatNumber, formatTimeAgo } from "@/i18n/format";
 import { Button } from "@/components/ui";
 import { normalizeExternalUrl, openExternalUrl } from "@/lib/external-links";
 import { Badge } from "@/components/aui/components/Badge";
@@ -10,6 +13,7 @@ import { runStyles } from "@/components/aui/components/RunMonitor";
 import { StateMark } from "@/components/aui/components/StateMark";
 import { StatusDot } from "@/components/aui/components/StatusDot";
 import { Tooltip } from "@/components/aui/components/Tooltip";
+import { focusRing } from "@/components/aui/recipes/focus-ring";
 import { transition } from "@/components/aui/recipes/transition";
 import { sx } from "@/components/aui/utils/stylex";
 import { agentRunStyles } from "@/components/agent-runs/agent-runs.styles";
@@ -20,24 +24,22 @@ import { orderTarsDock } from "@/lib/tars/agent-requests";
 import { isTarsPublicationFailed, tarsStateSignalId } from "@/lib/tars/attention";
 import { describeTarsPublishFailure, tarsCardShortcuts, tarsNextAction, tarsTaskOpens, type TarsCardPrimary, type TarsNextAction } from "@/lib/tars/card-view";
 import { TARS_IRREVERSIBLE_OPERATIONS } from "@/lib/tars/conversation";
-import { describeTarsMergeArchiveNote, describeTarsQueueWait, describeTarsResponsibilityDetail, describeTarsResponsibilityDiagnostic, describeTarsWorkingChanges } from "@/lib/tars/detail";
-import { isTarsWorkRunning } from "@/lib/tars/live-progress";
+import { describePrerequisite, describeTarsMergeArchiveNote, describeTarsQueueWait, describeTarsResponsibilityDetail, describeTarsResponsibilityDiagnostic, describeTarsWorkingChanges } from "@/lib/tars/detail";
 import { describeTarsModelSelection } from "@/lib/tars/model-selection";
 import { isTarsPublishable } from "@/lib/tars/publish-model";
 import { trayRequestInfo, tarsCardActions, type TarsCardAction, type TarsTrayAttentionInput, type TarsTrayAttentionRow, type TarsTrayCard as TarsTrayCardModel } from "@/lib/tars/tray-model";
 import type { TarsControlOperation, TarsResponsibility } from "@/lib/tars/types";
 import { openDailyLimitSettings } from "@/lib/usage/daily-limit-navigation";
 import { TarsDiagnosticDetail } from "./TarsDiagnosticDetail";
-import { TarsGoalSummary } from "./TarsGoalSummary";
 import { TarsLiveLine, TarsRecentProgress, tarsLiveLineShows } from "./TarsLiveProgress";
 import { TarsPublishEntry } from "./TarsPublishEntry";
-import { TarsRunStages, TarsStepCount, TarsWorkViews } from "./TarsRunMonitor";
+import { TarsRunStages, TarsWorkViews } from "./TarsRunMonitor";
 import type { TarsTrayActions } from "./TarsTray";
 import { tarsMonitorStyles as monitorStyles } from "./tars-monitor.styles";
 import { tarsTrayStyles as styles } from "./tars-tray.styles";
 import { useTarsLiveProgress } from "./use-tars-live-progress";
 
-const CONTROL_LABEL = {
+export const CONTROL_LABEL = {
   pause: "shell:tars.pause", resume: "shell:tars.resume", takeover: "shell:tars.takeOver", handBack: "shell:tars.handBack", cancel: "shell:tars.cancel",
   acceptCompletion: "shell:tars.acceptCompletion", startNow: "shell:tars.startNow", extend: "shell:tars.extend",
   retryStage: "shell:tars.retryStage", skipStage: "shell:tars.skipStage", signOff: "shell:tars.signOff",
@@ -79,10 +81,9 @@ function isShown(action: TarsCardAction, shown: TarsCardPrimary | null | undefin
 }
 
 /**
- * The controls in a card's detail, on one line: the state's own control
- * (pause, resume, hand back) or a waiting proposal's Confirm, then one menu
- * with the rest (take over, accept, the queue moves, Show in Bridge, Cancel
- * last). `shown` is the action the card already shows under its line, which
+ * Manage opens from the card header, independently of the progress disclosure.
+ * Put the state's control first and separate irreversible actions at the end.
+ * `shown` is the action the card already shows under its line, which
  * is left out here so no control appears twice. The work's task opens from
  * the card's title. A proposal that cannot be undone wears the danger tone,
  * as on its decision card. Every control goes through the view's host action path.
@@ -100,23 +101,36 @@ export function TarsCardActions({ card, actions, shown }: { card: TarsTrayCardMo
     if (action.kind === "confirm") actions.onConfirm(action.decision);
     else actions.onAct(row, action.operation);
   };
-  if (!primary && !more.length) return null;
-  const decision = primary?.kind === "confirm" ? primary : null;
+  const items = (primary ? [primary, ...more] : more).map((action) => ({
+    label: actionLabel(action),
+    tone: (action.kind === "control" && TARS_IRREVERSIBLE_OPERATIONS.has(action.operation)) ||
+      (action.kind === "confirm" && TARS_IRREVERSIBLE_OPERATIONS.has(action.decision.operation)) ? "danger" as const : "neutral" as const,
+    disabled: action.kind !== "bridge" && actions.busy,
+    onSelect: () => run(action),
+  }));
+  const followUp = actions.onFollowUp;
+  // The menu owns focus until it closes. Then the selected work can take typing focus.
+  const composing = useRef(false);
+  const groups = [
+    { items: items.filter(item => item.tone === "neutral") },
+    { items: followUp && shown?.kind !== "followUp" ? [{ label: t("shell:tars.selection.followUp"), onSelect: () => { composing.current = true; } }] : [] },
+    { items: items.filter(item => item.tone === "danger") },
+  ].filter(group => group.items.length);
+  if (!groups.length) return null;
   const moreLabel = t("shell:tars.tray.moreActions", { title: row.title });
-  return <div className={sx(styles.actions)} role="group" aria-label={t("shell:tars.tray.controls", { title: row.title })} data-tars-card-actions="">
-    {decision ? <Button variant={TARS_IRREVERSIBLE_OPERATIONS.has(decision.decision.operation) ? "destructive" : "default"} size="sm" disabled={actions.busy}
-      data-tars-action="confirm" onClick={() => run(decision)}>{actionLabel(decision)}</Button> : null}
-    {primary && !decision ? <Button variant="ghost" size="xs" disabled={actions.busy}
-      data-tars-action={primary.kind === "control" ? primary.operation : primary.kind} onClick={() => run(primary)}>{actionLabel(primary)}</Button> : null}
-    {more.length ? <DropdownMenu placement="bottom-end"
-      trigger={<Ellipsis aria-hidden />}
-      // The menu's trigger is also the hint's trigger: the hint names it on hover and keyboard focus.
-      triggerProps={{ render: (props) => <Tooltip content={t("shell:tars.tray.moreActionsHint")}>
-        <Button {...props} variant="ghost" size="icon-xs" aria-label={moreLabel} data-tars-more-actions={row.id} />
+  return <DropdownMenu placement="bottom-end"
+      onOpenChangeComplete={open => {
+        if (!open && composing.current) {
+          composing.current = false;
+          followUp?.(row);
+        }
+      }}
+      finalFocus={() => !composing.current}
+      trigger={<>{t("shell:tars.tray.manage")}<ChevronDown aria-hidden /></>}
+      triggerProps={{ render: (props) => <Tooltip content={t("shell:tars.tray.controls", { title: row.title })}>
+        <Button {...props} variant="ghost" size="xs" aria-label={moreLabel} data-tars-more-actions={row.id} />
       </Tooltip> }}
-      groups={[{ items: more.map((action) => ({ label: actionLabel(action), tone: action.kind === "control" && action.operation === "cancel" ? "danger" as const : "neutral" as const,
-        disabled: action.kind !== "bridge" && actions.busy, onSelect: () => run(action) })) }]} /> : null}
-  </div>;
+      groups={groups} />;
 }
 
 /**
@@ -124,7 +138,7 @@ export function TarsCardActions({ card, actions, shown }: { card: TarsTrayCardMo
  * filled rung (the danger tone when it cannot be undone); a step that is not
  * the user's is one quiet-weight secondary control.
  */
-export function TarsCardPrimaryAction({ row, next, actions }: { row: TarsResponsibility; next: Pick<TarsNextAction, "actor" | "primary">; actions: TarsTrayActions }) {
+export function TarsCardPrimaryAction({ row, next, actions }: { row: TarsResponsibility; next: Pick<TarsNextAction, "actor" | "primary" | "code">; actions: TarsTrayActions }) {
   const { t } = useTranslation(["shell"]);
   const { primary } = next;
   if (!primary) return null;
@@ -158,13 +172,15 @@ export function TarsCardPrimaryAction({ row, next, actions }: { row: TarsRespons
       // The pull request opens in the browser, as every external link in Stave does.
       return <Button variant={variant} size={size} xstyle={styles.cardPrimary} render={externalLink(primary.url)} onClick={openExternal(primary.url)}
         data-tars-card-primary="openPullRequest" data-tars-publish-url={primary.url} title={t("shell:tars.tray.outputs.opensExternal")}>
-        {primary.number ? t("shell:tars.tray.openPullRequest", { number: primary.number }) : t("shell:tars.tray.openPullRequestUnnumbered")}</Button>;
+        {next.code === "queuePrerequisite" || next.code === "queueCheckMerge" ? t("shell:tars.tray.openPrerequisitePr")
+          : primary.number ? t("shell:tars.tray.openPullRequest", { number: primary.number }) : t("shell:tars.tray.openPullRequestUnnumbered")}</Button>;
     case "changeLimit":
       return <Button variant={variant} size={size} xstyle={styles.cardPrimary} data-tars-card-primary="changeLimit" onClick={() => openDailyLimitSettings()}>{t("shell:tars.next.button.changeLimit")}</Button>;
     case "followUp":
       // Selects this work for the next message; nothing is sent.
       return <Button variant={variant} size={size} xstyle={styles.cardPrimary} data-tars-card-primary="followUp" data-tars-select-work={row.id}
-        onClick={() => actions.onFollowUp?.(row)}>{t("shell:tars.next.button.followUp")}</Button>;
+        onClick={() => actions.onFollowUp?.(row, next.code === "assessmentFailed" ? row.failedFollowUpId : undefined)}>
+        {t(next.code === "assessmentFailed" ? "shell:tars.conversation.failure.checkAgain" : "shell:tars.next.button.followUp")}</Button>;
   }
 }
 
@@ -211,25 +227,25 @@ export function TarsCardShortcutLine({ card, actions }: { card: TarsTrayCardMode
   </nav>;
 }
 
-/** How many of the run's recent changes a card's detail lists; the timeline has the rest. */
-const CARD_RECENT_LIMIT = 3;
-
 /**
  * One piece of Tars work: its title, which opens the work's task, then one
  * line that says who has to do what next, then the shortcuts to what the work
  * made and the one button that line calls for. The chevron beside the title
- * opens the card's detail, which holds everything else Stave knows about the
- * work and every other control.
+ * opens progress and context. Manage stays available with the detail folded.
  */
-export function TarsTrayCard({ card, actions, grip }: { card: TarsTrayCardModel; actions: TarsTrayActions; grip?: ReactNode }) {
+export function TarsTrayCard({ card, actions, grip, deferDetail }: { deferDetail?: boolean; card: TarsTrayCardModel; actions: TarsTrayActions; grip?: ReactNode }) {
   const { t } = useTranslation(["shell"]);
   const { row, progress } = card;
-  const [open, setOpen] = useState(false);
+  // Large history lists only build the detail after the first expansion.
+  const [expanded, setOpen] = useState<boolean | null>(null);
+  const open = expanded === true;
   const titleId = useId();
   const detailId = useId();
   const terminal = card.lane === "done";
-  // What Stave observed: the turn's activity, how current it is, and the run's last few changes.
-  const { live, now } = useTarsLiveProgress(row, card.run, { recentLimit: CARD_RECENT_LIMIT });
+  // The timeline owns history. Keep a short inline fallback when there is no way to open it.
+  const staged = progress && progress.total > 0 ? progress : null;
+  const inlineHistory = open && !(staged && actions.onOpenSide);
+  const { live, now } = useTarsLiveProgress(row, card.run, { recentLimit: inlineHistory ? 3 : 0 });
   // The answer button opens the dock's oldest request for this work. Describe that same
   // request instead of letting a newer approval displace a question already in the dock.
   const pending = row.state === "waiting" ? row.pendingRequests : undefined;
@@ -237,13 +253,29 @@ export function TarsTrayCard({ card, actions, grip }: { card: TarsTrayCardModel;
   const shown = first && actions.onAnswer && !card.attention.some((entry) => entry.item.kind === "tars-decision")
     ? { ...card, row: { ...row, pendingRequests: [first] }, attention: card.attention.filter((entry) => !["approval", "user-input"].includes(entry.item.kind)) }
     : card;
-  const next = tarsNextAction(shown, { answer: Boolean(actions.onAnswer), report: Boolean(actions.onOpenSide), publish: Boolean(actions.onPublish), followUp: Boolean(actions.onFollowUp) }, { live, now });
+  const next = tarsNextAction(shown, { answer: Boolean(actions.onAnswer), report: Boolean(actions.onOpenSide), publish: Boolean(actions.onPublish), followUp: Boolean(actions.onFollowUp) }, { live, now, readFailed: actions.readFailed });
   const { primary } = next;
+  const quiet = next.code === "working" && live.running && live.freshness === "stale";
   const request = trayRequestInfo(card);
-  const staged = progress && progress.total > 0 ? progress : null;
-  const queueWait = describeTarsQueueWait(row);
-  const queueLine = next.code === "queueCapacity" || next.code === "queueStorageBusy" || next.code === "queueTurn";
-  const liveShows = tarsLiveLineShows(row, live);
+  const choices = actions.workRequests?.get(row.id);
+  const children = open && row.taskId ? actions.helperRuns?.get(row.taskId) : undefined;
+  const helpers = new Map(row.pendingRequests?.filter(request => request.taskId !== row.taskId)
+    .map(request => [JSON.stringify([request.workspaceId, request.taskId]), request]));
+  const source = first ?? pending?.[0];
+  const requester = source && (next.code === "question" || next.code === "approval")
+    ? source.taskId !== row.taskId ? t("shell:tars.tray.helperRequest")
+      : row.agentId ? actions.agentNameOf?.(row.agentId) : undefined
+    : undefined;
+  const wait = row.queueWait?.code === "prerequisite" ? row.queueWait : null;
+  // The main line already names the blocker or slot count. Keep only new information here.
+  const queueWait = next.code === "queueStopped" ? t("shell:tars.queueWait.stopped")
+    : next.code === "queueCapacity" ? t("shell:tars.queueWait.slotUse")
+    : wait || next.code === "queueStorageBusy" ? null : describeTarsQueueWait(row);
+  const jump = wait?.workId && actions.prerequisiteLink?.(row, wait.workId);
+  const ready = wait?.satisfied?.length ?? 0;
+  const total = wait ? ready + (wait.others?.length ?? 0) + 1 : 0;
+  const queueLine = next.code === "queueCheckMerge" || next.code === "queuePrerequisite" || next.code === "queueStopped" || next.code === "queueCapacity" || next.code === "queueStorageBusy" || next.code === "queueTurn";
+  const liveShows = !actions.readFailed && tarsLiveLineShows(row, live);
   // The line is one translated sentence that begins with who acts; only that word is weighted.
   const led = next.line.startsWith(next.actorWord);
 
@@ -256,7 +288,7 @@ export function TarsTrayCard({ card, actions, grip }: { card: TarsTrayCardModel;
   const mergeArchiveNote = describeTarsMergeArchiveNote(row);
   // Who holds it, then what the run reported; an unknown helper count is left out, never "0".
   const facts = [
-    t(`shell:tars.tray.owner.${card.owner}`),
+    (row.state !== "queued" && next.actor !== "tars") || card.owner !== "tars" ? t(`shell:tars.tray.owner.${card.owner}`) : null,
     card.helpers !== null && card.helpers > 0 ? t("shell:tars.tray.helpers", { count: card.helpers }) : null,
     describeUsageShort(card.usage),
   ].filter((fact): fact is string => Boolean(fact));
@@ -267,109 +299,191 @@ export function TarsTrayCard({ card, actions, grip }: { card: TarsTrayCardModel;
     onClick={() => actions.onOpenSide!({ responsibilityId: row.id, kind: "report", focus: { unmet: true } })}>
     <FileText aria-hidden />{t("shell:tars.tray.openReport")}</Button> : null;
   const shortcuts = hasShortcuts(card, actions) ? <TarsCardShortcutLine card={card} actions={actions} /> : null;
-  return <section className={sx(runStyles.card, styles.card)} aria-labelledby={titleId} data-tars-card={row.id} data-tars-lane={card.lane} data-tars-state={row.state}
+  const followUp = actions.onFollowUp && primary?.kind !== "followUp" ? <Button variant="ghost" size="xs" data-tars-select-work={row.id}
+    onClick={() => actions.onFollowUp!(row)}>{t("shell:tars.selection.followUp")}</Button> : null;
+  const current = actions.currentWorkId === row.id;
+  return <section className={sx(runStyles.card, styles.card, current && styles.currentCard)} aria-current={current ? "location" : undefined} aria-labelledby={titleId} data-tars-card={row.id} data-tars-lane={card.lane} data-tars-state={row.state}
     data-tars-next={next.code} data-tars-next-actor={next.actor} data-tars-card-open={open ? "true" : "false"} data-tars-progress={staged ? `${staged.finished}/${staged.total}` : undefined}>
     <div className={sx(styles.cardHead)}>
-      <h3 className={sx(styles.cardHeading)}>
-        {tarsTaskOpens(row) ? <Tooltip content={t("shell:tars.tray.openTaskNamed", { title: row.title })}>
-          <Button id={titleId} variant="ghost" size="sm" layout="host" xstyle={styles.cardTitle} data-tars-card-title="link" data-tars-open-task={row.taskId ?? undefined}
-            onClick={() => actions.onOpenTask(row)}><span className={sx(styles.cardTitleText)}>{row.title}</span></Button>
-        </Tooltip> : <span id={titleId} className={sx(styles.cardTitle, styles.cardTitlePlain)} title={t("shell:tars.tray.noTaskYet")} data-tars-card-title="plain">
-          <span className={sx(styles.cardTitleText)}>{row.title}</span></span>}
-      </h3>
-      {request && (request.count > 1 || request.since) ? <span className={sx(styles.requestInfo)} data-tars-request-count={request.count}>
-        {request.count > 1 ? <span>{t("shell:tars.tray.requests", { count: request.count })}</span> : null}
-        {request.since ? <time dateTime={new Date(request.since).toISOString()} title={formatDateTime(request.since)}>{formatTimeAgo(request.since, now)}</time> : null}
-      </span> : null}
-      {card.reviewPending ? <span className={sx(styles.requestInfo)}>{t("shell:tars.tray.toReview", { count: 1 })}</span> : null}
-      <Tooltip content={t(live.recent.length ? "shell:tars.tray.recentDetails" : "shell:tars.tray.details")}>
+      <div className={sx(styles.cardIdentity)}>
+        <h3 tabIndex={-1} data-tars-work-heading="" className={sx(styles.cardHeading, focusRing.ring)}>
+          {tarsTaskOpens(row) ? <Tooltip content={t("shell:tars.tray.openTaskNamed", { title: row.title })}>
+            <Button id={titleId} variant="ghost" size="sm" layout="host" xstyle={styles.cardTitle} data-tars-card-title="link" data-tars-open-task={row.taskId ?? undefined}
+              onClick={() => actions.onOpenTask(row)}><span className={sx(styles.cardTitleText)}>{row.title}</span></Button>
+          </Tooltip> : <span id={titleId} className={sx(styles.cardTitle, styles.cardTitlePlain)} title={t("shell:tars.tray.noTaskYet")} data-tars-card-title="plain">
+            <span className={sx(styles.cardTitleText)}>{row.title}</span></span>}
+        </h3>
+        {request && (requester || request.count > 1 || request.since) ? <span className={sx(styles.requestInfo)} data-tars-request-count={request.count}>
+          {requester ? <span data-tars-requester="">{requester}</span> : null}
+          {choices && choices.length > 1 && actions.onChooseRequest ? <SearchablePicker
+            aria-label={t("shell:tars.tray.choose", { title: row.title })}
+            trigger={<AuiButton size="xs" variant="quiet" data-tars-work-requests={row.id} />}
+            triggerContent={<>{t("shell:tars.tray.requests", { count: choices.length })}<ChevronDown aria-hidden /></>}
+            placeholder={t("shell:tars.dock.browse")} searchPlaceholder={t("shell:tars.dock.search")}
+            emptyText={t("shell:tars.dock.empty")} popupXstyle={tarsDockStyles.picker}
+            options={choices} onSelect={id => actions.onChooseRequest?.(row.id, id)} />
+          : request.count > 1 ? <span>{t("shell:tars.tray.requests", { count: request.count })}</span> : null}
+          {request.since ? <time dateTime={new Date(request.since).toISOString()} title={formatDateTime(request.since)}>{formatTimeAgo(request.since, now)}</time> : null}
+        </span> : null}
+        {card.reviewPending ? <span className={sx(styles.requestInfo)}>{t("shell:tars.tray.toReview", { count: 1 })}</span> : null}
+      </div>
+      <TarsCardActions card={card} actions={actions} shown={primary} />
+      <Tooltip content={t("shell:tars.tray.details")}>
         <Button variant="ghost" size="icon-xs" aria-label={t("shell:tars.tray.detailsOf", { title: row.title })} aria-expanded={open} aria-controls={detailId}
-          aria-description={live.recent.length ? t("shell:tars.tray.recentDetails") : undefined} data-tars-card-details="" onClick={() => setOpen((value) => !value)}>
-          {live.recent.length && !open ? <History aria-hidden className={sx(styles.chevron)} /> : <ChevronRight aria-hidden className={sx(styles.chevron, transition.transform, open && styles.chevronOpen)} />}</Button>
+          data-tars-card-details="" onClick={() => setOpen((value) => !value)}>
+          <ChevronRight aria-hidden className={sx(styles.chevron, transition.transform, open && styles.chevronOpen)} /></Button>
       </Tooltip>
     </div>
     <div className={sx(styles.cardNext)} data-tars-card-next={next.code} data-tars-queue-wait={queueLine ? row.queueWait?.code ?? "unknown" : undefined}>
+      {/* Keep the ticking age out of the announcement, even while folded. */}
+      {live.running ? <span className={sx(agentRunStyles.visuallyHidden)} role="status" data-tars-stale-notice="">
+        {quiet ? t("shell:tars.live.quietNotice", { title: row.title }) : null}
+      </span> : null}
       {grip}
       {/* Only work that actually runs moves; queued or waiting work in Tars's hands keeps the settled mark. */}
-      <span className={sx(styles.cardNextMark)}><StateMark state={next.mark} size="sm" motion={next.actor === "tars" && isTarsWorkRunning(row) ? "moving" : "still"} /></span>
-      <p className={sx(styles.cardNextText, next.actor === "you" && styles.cardNextYours)} title={next.line}>
+      <span className={sx(styles.cardNextMark)} data-tars-observation={live.running ? live.freshness : undefined}>
+        {quiet ? <CircleAlert aria-hidden className={sx(styles.quietIcon)} /> :
+          <StateMark state={next.mark} size="sm" motion={!actions.readFailed && next.actor === "tars" && live.running && live.freshness !== "none" ? "moving" : "still"} />}
+      </span>
+      <p className={sx(styles.cardNextText, next.actor === "you" && styles.cardNextYours, quiet && styles.quietText)} title={next.line}>
         {led ? <><b className={sx(styles.cardNextActor)} data-tars-next-who="">{next.actorWord}</b>{next.line.slice(next.actorWord.length)}</> : next.line}</p>
     </div>
-    {shortcuts || primary ? <div className={sx(styles.cardFoot)} data-tars-card-foot="">
+    {jump || shortcuts || primary ? <div className={sx(styles.cardFoot)} data-tars-card-foot="">
+      {jump ? <span className={sx(styles.cardShortcuts)}>
+        <Button variant="ghost" size="xs" data-tars-show-work={wait?.workId} onClick={jump}
+          aria-label={t("shell:tars.tray.showWorkNamed", { title: wait?.title })}>{t("shell:tars.tray.showPrerequisite")}</Button>
+      </span> : null}
       {shortcuts}
       {primary ? <span className={sx(styles.cardFootEnd)}><TarsCardPrimaryAction row={row} next={next} actions={actions} /></span> : null}
     </div> : null}
     <div id={detailId} className={sx(styles.cardDetail, !open && styles.cardDetailHidden)} hidden={!open} data-tars-card-detail="">
-      {live.recent.length ? <TarsRecentProgress entries={live.recent} now={now} title compact /> : null}
-      <div className={sx(runStyles.meta)}>
-        <span data-tars-facts="">{facts.join(" · ")}</span>
-        {/* Where the work happens is identity, so it sits with the owner: an identifier in the mono face at the meta line's size. */}
-        {card.branch ? <span className={sx(styles.branch)} data-tars-branch={card.branch} title={card.branch}>
-          <GitBranch aria-hidden className={sx(styles.branchIcon)} /><span className={sx(agentRunStyles.visuallyHidden)}>{t("shell:tars.tray.branch")}</span>
-          <span className={sx(styles.branchName)}>{card.branch}</span></span> : null}
-        {isTarsWorkRunning(row) ? <span data-tars-model-selection="" title={t("shell:tars.tray.modelSelection")}>{modelSelection ?? t("shell:tars.tray.modelPending")}</span> : null}
-      </div>
-      <TarsRunStages row={row} progress={progress} />
-      {primary?.kind !== "changeLimit" && (row.detailCode === "dailyUsageLimit" || row.detailCode === "runPaused" && row.detailParams?.reason === "usage-limit") ? <DailyLimitSettingsLink /> : null}
-      <TarsGoalSummary row={row} />
-      {/* The scheduler's own evidence behind the line: how many run against the limit, or that the cause is not known. */}
-      {queueWait ? <p className={sx(styles.meta)} data-tars-queue-wait-detail={row.queueWait?.code ?? "unknown"}>{queueWait}</p> : null}
-      {!staged && !terminal && row.agentRunId && !live.running ? <p className={sx(styles.meta)}>{t("shell:tars.tray.runPending")}</p> : null}
-      {liveShows ? <TarsLiveLine row={row} live={live} now={now} /> : null}
-      {detail && !blockedEntry ? <p className={sx(styles.meta)} data-tars-card-detail-text="">{detail}</p> : null}
-      {diagnostic ? <TarsDiagnosticDetail text={diagnostic} /> : null}
-      {row.reverifyAfter && !terminal ? <p className={sx(styles.meta)}>{t("shell:tars.reverify")}</p> : null}
-      {mergeArchiveNote ? <p className={sx(styles.meta)} data-tars-merge-archive-note="">{mergeArchiveNote}</p> : null}
-      {workingChanges ? <p className={sx(styles.meta)} data-tars-working-changes={row.workingChanges!.kind}>{workingChanges}</p> : null}
-      {card.followUp ? <p className={sx(styles.meta)} data-tars-follow-up-state={card.followUp.status}>
-        {t(`shell:tars.tray.followUp.${card.followUp.status}`, { time: card.followUp.at ? formatDateTime(card.followUp.at) : "" })}</p> : null}
-      {/* What the work waits on is "now", so it sits in the run object's recessed well (AUI RunMonitor's decision well):
-          each item says what kind of wait it is on a short label line, then its text across the card's full width. */}
-      {card.attention.length ? <ul className={sx(runStyles.well, styles.attention)} data-tars-attention-list={card.attention.length}>
-        {card.attention.map((entry) => {
-          const { label, text } = describeAttention(row, entry);
-          const irreversible = entry.decision && TARS_IRREVERSIBLE_OPERATIONS.has(entry.decision.operation)
-            ? <Badge size="sm" tone="danger" variant="outlined" xstyle={styles.attentionEnd} data-tars-decision-risk-tag="">{t("shell:tars.decision.card.risk")}</Badge> : null;
-          // A Tars decision's text already says what Tars proposes, so the row keeps one named mark instead of repeating a label.
-          if (entry.item.kind === "tars-decision") {
-            return <li key={entry.item.id} className={sx(styles.attentionRow, styles.attentionInline)} data-tars-attention={entry.item.kind}>
-              <span className={sx(styles.attentionMarkBox)}><StatusDot tone="warning" size="sm" aria-label={label} xstyle={monitorStyles.attentionMark} data-tars-attention-mark="" /></span>
-              {text ? <span className={sx(styles.attentionText, styles.attentionInlineText)}>{text}</span> : null}
-              {irreversible}
+      {deferDetail && expanded === null ? null : <>
+        {/* What the work waits on is "now", so it sits in the run object's recessed well (AUI RunMonitor's decision well):
+            each item says what kind of wait it is on a short label line, then its text across the card's full width. */}
+        {card.attention.length ? <ul className={sx(runStyles.well, styles.attention)} data-tars-attention-list={card.attention.length}>
+          {card.attention.map((entry) => {
+            const { label, text } = describeAttention(row, entry);
+            const irreversible = entry.decision && TARS_IRREVERSIBLE_OPERATIONS.has(entry.decision.operation)
+              ? <Badge size="sm" tone="danger" variant="outlined" xstyle={styles.attentionEnd} data-tars-decision-risk-tag="">{t("shell:tars.decision.card.risk")}</Badge> : null;
+            // A Tars decision's text already says what Tars proposes, so the row keeps one named mark instead of repeating a label.
+            if (entry.item.kind === "tars-decision") {
+              return <li key={entry.item.id} className={sx(styles.attentionRow, styles.attentionInline)} data-tars-attention={entry.item.kind}>
+                <span className={sx(styles.attentionMarkBox)}><StatusDot tone="warning" size="sm" aria-label={label} xstyle={monitorStyles.attentionMark} data-tars-attention-mark="" /></span>
+                {text ? <span className={sx(styles.attentionText, styles.attentionInlineText)}>{text}</span> : null}
+                {irreversible}
+              </li>;
+            }
+            return <li key={entry.item.id} className={sx(styles.attentionRow)} data-tars-attention={entry.item.kind}>
+              <span className={sx(styles.attentionHead)}>
+                <StatusDot tone="warning" size="sm" xstyle={monitorStyles.attentionMark} />
+                <span className={sx(monitorStyles.attentionLabel)}>{label}</span>
+                {irreversible}
+                {report && entry === blockedEntry ? <span className={sx(styles.attentionEnd)}>{report}</span> : null}
+              </span>
+              {text ? <span className={sx(styles.attentionText)}>{text}</span> : null}
             </li>;
-          }
-          return <li key={entry.item.id} className={sx(styles.attentionRow)} data-tars-attention={entry.item.kind}>
-            <span className={sx(styles.attentionHead)}>
-              <StatusDot tone="warning" size="sm" xstyle={monitorStyles.attentionMark} />
-              <span className={sx(monitorStyles.attentionLabel)}>{label}</span>
-              {irreversible}
-              {report && entry === blockedEntry ? <span className={sx(styles.attentionEnd)}>{report}</span> : null}
-            </span>
-            {text ? <span className={sx(styles.attentionText)}>{text}</span> : null}
-          </li>;
-        })}
-      </ul> : null}
-      {report && !blockedEntry ? <div className={sx(styles.actions)}>{report}</div> : null}
-      {/* Follow up selects this work for the next message; nothing is sent. */}
-      {actions.onFollowUp && primary?.kind !== "followUp" ? <div className={sx(styles.actions)}><Button variant="ghost" size="xs" data-tars-select-work={row.id}
-        onClick={() => actions.onFollowUp!(row)}>{t("shell:tars.selection.followUp")}</Button></div> : null}
-      {/* Completed work leads to its draft pull request: the link once open, else the button that opens its confirmation card. */}
-      {(row.publication || ((row.state === "completed" || row.state === "resultReady") && actions.onPublish && isTarsPublishable(row))) ? <div className={sx(styles.actions)} data-tars-card-publish="">
-        <TarsPublishEntry row={row} onPublish={actions.onPublish} />
-      </div> : null}
-      <div className={sx(styles.cardDetailFoot)} data-tars-card-detail-foot="">
-        <TarsCardActions card={card} actions={actions} shown={primary} />
-        <span className={sx(styles.cardDetailSpacer)} />
-        <TarsStepCount progress={progress} />
-        {actions.onViewProgress && card.run && card.run.agentRun.id === row.agentRunId ? (
-          <Button variant="ghost" size="xs" onClick={() => {
-            if (card.run) actions.onViewProgress?.(row, card.run);
-          }}>
-            {i18n.t("session:agentProgress.panel.viewProgress")}
-          </Button>
-        ) : null}
-        {actions.onOpenSide ? <TarsWorkViews row={row} progress={progress} onOpenSide={actions.onOpenSide} /> : null}
-      </div>
+          })}
+        </ul> : null}
+        {report && !blockedEntry ? <div className={sx(styles.actions)}>{report}</div> : null}
+        <TarsRunStages row={row} progress={progress} unconfirmed={actions.readFailed || live.freshness === "stale"}
+          stageInSummary={next.code === "working" && live.freshness !== "none" && !!live.stage && live.stage.id === staged?.current?.id} />
+        {liveShows && quiet && live.activity ? <p className={sx(styles.meta)} data-tars-last-activity="">
+          {t("shell:tars.live.lastActivity", { activity: live.activity.text })}
+        </p> : null}
+        {liveShows && !quiet ? <TarsLiveLine row={row} live={live} now={now} /> : null}
+        {facts.length || card.branch || modelSelection ? <div className={sx(runStyles.meta)}>
+          {facts.length ? <span data-tars-facts="">{facts.join(" · ")}</span> : null}
+          {/* Where the work happens is identity, so it sits with the owner: an identifier in the mono face at the meta line's size. */}
+          {card.branch ? <span className={sx(styles.branch)} data-tars-branch={card.branch} title={card.branch}>
+            <GitBranch aria-hidden className={sx(styles.branchIcon)} /><span className={sx(agentRunStyles.visuallyHidden)}>{t("shell:tars.tray.branch")}</span>
+            <span className={sx(styles.branchName)}>{card.branch}</span></span> : null}
+          {modelSelection ? <span data-tars-model-selection="" title={t("shell:tars.tray.modelSelection")}>{modelSelection}</span> : null}
+        </div> : null}
+        {primary?.kind !== "changeLimit" && (row.detailCode === "dailyUsageLimit" || row.detailCode === "runPaused" && row.detailParams?.reason === "usage-limit") ? <DailyLimitSettingsLink /> : null}
+        {row.completionGoal ? <p className={sx(styles.meta)} data-tars-goal={row.completionGoal}>
+          {t("shell:tars.goal.target", { goal: t(`shell:tars.goal.kind.${row.completionGoal}`) })}
+        </p> : null}
+        {open && (helpers.size || children?.length) ? <div className={sx(styles.cardDetail)} data-tars-helpers="">
+          <span className={sx(styles.meta)}>{t("shell:tars.tray.delegates")}</span>
+          {children?.map(({ agentRun }) => {
+            const task = { taskId: agentRun.leadTaskId, workspaceId: agentRun.workspaceId };
+            const pending = helpers.has(JSON.stringify([task.workspaceId, task.taskId]));
+            const status = { running: "helperRunning", paused: "helperPaused", completed: "helperCompleted", cancelled: "helperCancelled", stopped: "helperStopped" } as const;
+            return <div key={agentRun.id} className={sx(styles.recovery)}>
+              <Button variant="ghost" size="xs" onClick={() => actions.onOpenTask(row, task)}>
+                <span className={sx(styles.branchName)}>{agentRun.workflow.name}</span>
+              </Button>
+              <span className={sx(styles.meta)}>{t(`shell:tars.tray.${pending ? "helperWaiting" : status[agentRun.state]}`)}</span>
+            </div>;
+          })}
+          {Array.from(helpers, ([id, request]) => children?.some(child => child.agentRun.leadTaskId === request.taskId && child.agentRun.workspaceId === request.workspaceId)
+            ? null : <Button key={id} variant="ghost" size="xs"
+            title={request.summary} onClick={() => actions.onOpenTask(row, request)}>
+            <span className={sx(styles.branchName)}>{t("shell:tars.tray.helperOrigin", { task: request.taskId })}</span>
+          </Button>)}
+        </div> : null}
+        {open && !terminal && row.agentRunId && tarsCardActions(card).more.some(item => item.kind === "control" && item.operation === "takeover")
+          ? <p className={sx(styles.meta)}>{t("shell:tars.tray.handoff")}</p> : null}
+        {total > 1 ? <span className={sx(styles.requestInfo)} data-tars-prerequisite-progress="">
+          {t("shell:tars.tray.prerequisiteProgress", { ready: formatNumber(ready), total: formatNumber(total) })}
+        </span> : null}
+        {open && wait ? [
+          ...(wait.others ?? []).map(other => ({
+            id: other.workId, url: other.pullRequest,
+            title: other.title && other.state ? other.title : describePrerequisite(other),
+            status: !other.state ? null : other.merge ? t(`shell:tars.tray.inputStatus.${other.merge}`)
+              : other.state === "completed" ? t("shell:tars.tray.inputStatus.settling") : t(`shell:tars.states.${other.state}`),
+          })),
+          ...(wait.satisfied ?? []).map(item => ({ id: item.workId, title: item.title, url: undefined,
+            status: t(item.merged ? "shell:tars.tray.inputStatus.merged" : "shell:tars.states.completed") })),
+        ].map(({ id, title, status, url }, index) => {
+          const show = id && actions.prerequisiteLink?.(row, id);
+          const content = <>
+            <span className={sx(styles.inputLabel)}>{title}</span>
+            {status ? <span className={sx(styles.meta, styles.inputStatus)}>{status}</span> : null}
+          </>;
+          if (show) return <Button key={id} variant="ghost" size="sm" layout="host" xstyle={styles.inputRow}
+            data-tars-other-prerequisite="" data-tars-show-work={id} onClick={show}>
+            {content}<ChevronRight aria-hidden className={sx(styles.chevron)} />
+          </Button>;
+          // An ended card can be cleared while another item still waits on its PR.
+          return <div key={id ?? index} data-tars-other-prerequisite="" className={sx(styles.inputRow)}>
+            {content}
+            {url ? <Button variant="secondary" size="xs" render={externalLink(url)} onClick={openExternal(url)}
+              title={t("shell:tars.tray.outputs.opensExternal")}>{t("shell:tars.tray.openPrerequisitePr")}</Button> : null}
+          </div>;
+        }) : null}
+        {row.mergedBase ? <p className={sx(styles.meta)} data-tars-starting-commit="" title={row.mergedBase.commit}>
+          {t("shell:tars.tray.startingCommit", { branch: row.mergedBase.branch, commit: row.mergedBase.commit.slice(0, 12) })}
+        </p> : null}
+        {queueWait ? <p className={sx(styles.meta)} data-tars-queue-wait-detail={row.queueWait?.code ?? "unknown"}>{queueWait}</p> : null}
+        {!staged && row.state === "running" && row.agentRunId && !live.running ? <p className={sx(styles.meta)}>{t("shell:tars.tray.runPending")}</p> : null}
+        {detail && !blockedEntry ? <p className={sx(styles.meta)} data-tars-card-detail-text="">{detail}</p> : null}
+        {diagnostic ? <TarsDiagnosticDetail text={diagnostic} /> : null}
+        {row.reverifyAfter && !terminal ? <p className={sx(styles.meta)}>{t("shell:tars.reverify")}</p> : null}
+        {mergeArchiveNote ? <p className={sx(styles.meta)} data-tars-merge-archive-note="">{mergeArchiveNote}</p> : null}
+        {workingChanges ? <p className={sx(styles.meta)} data-tars-working-changes={row.workingChanges!.kind}>{workingChanges}</p> : null}
+        {card.followUp ? <p className={sx(styles.meta)} data-tars-follow-up-state={card.followUp.status}>
+          {t(`shell:tars.tray.followUp.${card.followUp.status}`, { time: card.followUp.at ? formatDateTime(card.followUp.at) : "" })}</p> : null}
+        {live.recent.length ? <TarsRecentProgress entries={live.recent} now={now} title compact /> : null}
+        {row.state !== "queued" && followUp ? <div className={sx(styles.actions)}>{followUp}</div> : null}
+        {/* Completed work leads to its draft pull request: the link once open, else the button that opens its confirmation card. */}
+        {(row.publication || ((row.state === "completed" || row.state === "resultReady") && actions.onPublish && isTarsPublishable(row))) ? <div className={sx(styles.actions)} data-tars-card-publish="">
+          <TarsPublishEntry row={row} onPublish={actions.onPublish} />
+        </div> : null}
+        <div className={sx(styles.cardDetailFoot)} data-tars-card-detail-foot="">
+          {row.state === "queued" ? followUp : null}
+          <span className={sx(styles.cardDetailSpacer)} />
+          {actions.onViewProgress && card.run && card.run.agentRun.id === row.agentRunId ? (
+            <Button variant="ghost" size="xs" onClick={() => {
+              if (card.run) actions.onViewProgress?.(row, card.run);
+            }}>
+              {i18n.t("session:agentProgress.panel.viewProgress")}
+            </Button>
+          ) : null}
+          {actions.onOpenSide ? <TarsWorkViews row={row} progress={progress} onOpenSide={actions.onOpenSide} /> : null}
+        </div>
+      </>}
     </div>
   </section>;
 }

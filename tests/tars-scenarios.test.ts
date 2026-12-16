@@ -132,14 +132,14 @@ test("scenario 1 with a limit: interrupted preparation recovers in its reserved 
   // Recovery is not a new admission: A continues in its own worktree and task although B ranks higher.
   expect(execution.calls).toEqual(["run:a"]);
   expect(store.get(first.id)).toMatchObject({ state: "running", taskId: preparing.taskId, executionWorkspaceId: "execution-a", agentRunId: "run-a" });
-  expect(await waits()).toEqual({ b: { code: "capacity", active: 1, limit: 1 }, c: { code: "capacity", active: 1, limit: 1 } });
+  expect(await waits()).toEqual({ b: { code: "capacity", scope: "global", active: 1, limit: 1 }, c: { code: "capacity", scope: "global", active: 1, limit: 1 } });
   // When A's slot frees, the higher-priority B is admitted next and C keeps waiting for the limit.
   const running = store.get(first.id)!;
   store.patch(running.id, running.revision, { state: "completed" }, NOW);
   await tick();
   expect(execution.calls).toEqual(["run:a", "workspace:b", "run:b"]);
   expect(store.get(second.id)).toMatchObject({ state: "running", agentRunId: "run-b" });
-  expect(await waits()).toEqual({ c: { code: "capacity", active: 1, limit: 1 } });
+  expect(await waits()).toEqual({ c: { code: "capacity", scope: "global", active: 1, limit: 1 } });
   expect(execution.created).toEqual({ workspaces: 1, tasks: 1, runs: 2 });
   runtime.stop();
 });

@@ -10,6 +10,7 @@ import { EvidenceList } from "@/components/agent-runs/EvidenceList";
 import { agentRunStyles } from "@/components/agent-runs/agent-runs.styles";
 import { describeTarsResponsibilityDetail, describeTarsResponsibilityDiagnostic, describeTarsWorkingChanges } from "@/lib/tars/detail";
 import { describeUsageLong } from "@/lib/agent-runs/usage";
+import { tarsCompletionLabel } from "@/lib/tars/report-model";
 import type { TarsCriterionSource, TarsCriterionStatus, TarsReportEvidence, TarsReportModel, TarsRevisionFreshness } from "@/lib/tars/report-model";
 import type { TarsResponsibility } from "@/lib/tars/types";
 import { TarsCompletionOverview, TarsCompletionDetail } from "./TarsCompletionOverview";
@@ -62,6 +63,10 @@ export function TarsReportPanel({ model, row, focusUnmet, actions, publish, outp
   const unmetRef = useRef<HTMLDivElement>(null);
   const ids = useId();
   const blocked = row.state === "blocked";
+  const outcome = model.outcome === "completed" ? tarsCompletionLabel(row) : model.outcome;
+  const tone: BadgeTone = outcome === "stopped" ? "danger"
+    : outcome === "workBlocked" || outcome === "notVerified" || outcome === "reverify" ? "warning"
+    : outcome === "completed" && row.state === "completed" ? "success" : "neutral";
   useEffect(() => {
     if (focusUnmet) unmetRef.current?.scrollIntoView({ block: "start" });
   }, [focusUnmet, row.id]);
@@ -73,8 +78,8 @@ export function TarsReportPanel({ model, row, focusUnmet, actions, publish, outp
   return <div className={sx(styles.stack)} data-tars-report={model.state}>
     <div ref={unmetRef} className={sx(styles.summary, styles.anchor)} data-tars-report-summary="">
       <TarsGoalSummary row={row} />
-      {model.outcome ? <div className={sx(styles.row)}><Badge size="md" tone={model.outcome === "completed" ? "success" : model.outcome === "stopped" ? "danger" : "neutral"}>
-        {t(`shell:tars.side.report.outcome.${model.outcome}`)}</Badge></div> : null}
+      {outcome ? <div className={sx(styles.row)} data-tars-report-outcome={outcome}><Badge size="md" tone={tone}>
+        {t(`shell:tars.side.report.outcome.${outcome}`)}</Badge></div> : null}
       {model.outcome && model.reason ? <p className={sx(styles.text, completionStyles.headline)} title={model.reason} data-tars-report-reason="">{model.reason}</p> : null}
       {model.state === "frozen" ? <section className={sx(styles.section)} data-tars-report-unmet={model.unmet.length}>
         <TarsCompletionOverview model={model} row={row} outputs={outputs} />
@@ -104,6 +109,13 @@ export function TarsReportPanel({ model, row, focusUnmet, actions, publish, outp
       </section>)}
     <section className={sx(styles.section)} aria-labelledby={`${ids}-criteria`}>
       <h3 id={`${ids}-criteria`} className={sx(styles.sectionTitle)}>{t("shell:tars.side.report.criteriaTitle")}</h3>
+      {model.criteria.length > 1 ? <p className={sx(styles.meta)} data-tars-criteria-counts="">
+        {t("shell:tars.tray.criteriaStats", {
+          met: model.criteria.filter(item => item.status === "met").length,
+          unmet: model.criteria.filter(item => item.status === "unmet").length,
+          unknown: model.criteria.filter(item => item.status === "notReported" || item.status === "unverified").length,
+        })}
+      </p> : null}
       <ul className={sx(raisedPanel.panel, styles.panelList)}>
         {model.criteria.map((criterion) => <li key={criterion.text} className={sx(raisedPanel.row, styles.panelRow)} data-tars-criterion={criterion.status}>
           <div className={sx(styles.criterionHead)}>

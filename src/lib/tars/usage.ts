@@ -3,13 +3,13 @@ import { TarsStateSchema } from "./types";
 
 /**
  * What Tars's work spent, from what the providers reported on the turns of
- * each work's own task. Nothing here is estimated: a turn whose provider
+ * each work's own task and recorded helper tasks. A turn whose provider
  * reported no usage counts as a turn with no tokens, and a cost exists only
  * when a provider reported one.
  *
  * Not recorded anywhere, so not in a report: the tokens and cost of Tars's own
- * replies (its planner turns keep no usage), and the turns of helper tasks a
- * work's run started (a turn is saved under its own task, not under the work).
+ * replies (its planner turns keep no usage). Unlinked tasks are excluded.
+ * Helper subtotals are included in the work's totals.
  */
 export const TARS_USAGE_WINDOWS = ["today", "sevenDays", "thirtyDays"] as const;
 export type TarsUsageWindow = (typeof TARS_USAGE_WINDOWS)[number];
@@ -78,6 +78,7 @@ export const TarsUsageWorkSchema = z.object({
   state: TarsStateSchema,
   repositoryPath: z.string().max(4096),
   usage: WindowMetricsSchema,
+  helperUsage: WindowMetricsSchema.optional(),
   /** The models its turns in each period ran on, as recorded on the turns. */
   modelIds: z.object({ today: ModelIdsSchema, sevenDays: ModelIdsSchema, thirtyDays: ModelIdsSchema }).strict(),
 }).strict();
@@ -95,6 +96,7 @@ export const TarsUsageReportSchema = z.object({
   generatedAt: TimestampSchema,
   period: TarsUsageInputSchema,
   totals: WindowMetricsSchema,
+  includesHelpers: z.boolean().optional(),
   /** Work with at least one turn in the last 30 days, largest first. */
   works: z.array(TarsUsageWorkSchema).max(TARS_USAGE_MAX_WORKS),
   models: z.array(TarsUsageModelSchema).max(TARS_USAGE_MAX_MODELS),
@@ -118,6 +120,7 @@ export interface TarsUsageTurnCounters {
 
 /** One completed turn of a work's task. */
 export interface TarsUsageTurn {
+  helper?: boolean;
   responsibilityId: string;
   providerId: string;
   modelId: string | null;
@@ -205,7 +208,7 @@ export function aggregateTarsUsage(args: {
   generatedAt: string;
 }): TarsUsageReport {
   const totals = emptyWindows();
-  const byWork = new Map<string, { usage: TarsUsageWindowMetrics; modelIds: Record<TarsUsageWindow, Set<string>> }>();
+  const byWork = new Map<string, { usage: TarsUsageWindowMetrics; helperUsage: TarsUsageWindowMetrics; modelIds: Record<TarsUsageWindow, Set<string>> }>();
   const byModel = new Map<string, TarsUsageModel>();
   const known = new Set(args.works.map((work) => work.id));
   for (const turn of args.turns) {
@@ -213,13 +216,14 @@ export function aggregateTarsUsage(args: {
     const windows = windowsOf(turn.createdAt, args.period);
     if (!windows.length) continue;
     let work = byWork.get(turn.responsibilityId);
-    if (!work) byWork.set(turn.responsibilityId, work = { usage: emptyWindows(), modelIds: { today: new Set(), sevenDays: new Set(), thirtyDays: new Set() } });
+    if (!work) byWork.set(turn.responsibilityId, work = { usage: emptyWindows(), helperUsage: emptyWindows(), modelIds: { today: new Set(), sevenDays: new Set(), thirtyDays: new Set() } });
     const modelKey = `${turn.providerId}\u0000${turn.modelId ?? ""}`;
     let model = byModel.get(modelKey);
     if (!model) byModel.set(modelKey, model = { providerId: turn.providerId, modelId: turn.modelId, usage: emptyWindows() });
     for (const window of windows) {
       addTurn(totals[window], turn);
       addTurn(work.usage[window], turn);
+      if (turn.helper) addTurn(work.helperUsage[window], turn);
       if (turn.modelId) work.modelIds[window].add(turn.modelId);
       addTurn(model.usage[window], turn);
     }
@@ -230,7 +234,7 @@ export function aggregateTarsUsage(args: {
   const works = args.works.flatMap((source): TarsUsageWork[] => {
     const work = byWork.get(source.id);
     return work ? [{ responsibilityId: source.id, title: source.title.slice(0, 200), state: source.state, repositoryPath: source.repositoryPath,
-      usage: work.usage, modelIds: { today: modelList(work.modelIds.today), sevenDays: modelList(work.modelIds.sevenDays), thirtyDays: modelList(work.modelIds.thirtyDays) } }] : [];
+      usage: work.usage, ...(work.helperUsage.thirtyDays.turns ? { helperUsage: work.helperUsage } : {}), modelIds: { today: modelList(work.modelIds.today), sevenDays: modelList(work.modelIds.sevenDays), thirtyDays: modelList(work.modelIds.thirtyDays) } }] : [];
   }).sort(bySize((row) => row.responsibilityId)).slice(0, TARS_USAGE_MAX_WORKS);
   const models = [...byModel.values()].sort(bySize((row) => `${row.providerId} ${row.modelId ?? ""}`)).slice(0, TARS_USAGE_MAX_MODELS);
   return { generatedAt: args.generatedAt, period: args.period, totals, works, models, replies,

@@ -105,8 +105,9 @@ export function TarsActivityView({ conversation, responsibilities, onOpenWork, o
     <p className={sx(styles.note)}>{t("shell:tars.activityView.retention")}</p>
     {failed ? <div role="alert" className={sx(styles.note, styles.error)}>{t("shell:tars.activityView.failed")}
       {onReload ? <Button variant="ghost" size="xs" onClick={onReload}>{t("shell:tars.retry")}</Button> : null}</div> : null}
-    {!conversation ? <p role="status" className={sx(styles.note)}>{t(failed ? "shell:tars.activityView.failed" : "shell:tars.activityView.loading")}</p> : groups.length === 0
-      ? <p className={sx(styles.note)}>{t("shell:tars.activityView.empty")}</p> : groups.map(group => <section key={group.day} className={sx(styles.section)} aria-label={formatDate(group.at)}>
+    {!conversation && !failed ? <p role="status" className={sx(styles.note)}>{t("shell:tars.activityView.loading")}</p> : null}
+    {conversation && !failed && !groups.length ? <p className={sx(styles.note)}>{t(filter === "issues" ? "shell:tars.tray.issuesEmpty" : "shell:tars.activityView.empty")}</p> : null}
+    {groups.map(group => <section key={group.day} className={sx(styles.section)} aria-label={formatDate(group.at)}>
         <h3 className={sx(styles.sectionTitle)}>{formatDate(group.at)}</h3>
         <ul className={sx(activityStyles.list)}>{group.entries.map(entry => <ActivityRow key={entry.id} entry={entry} onOpenWork={onOpenWork} onOpenDecision={onOpenDecision} onEditRequest={onEditRequest} />)}</ul>
       </section>)}

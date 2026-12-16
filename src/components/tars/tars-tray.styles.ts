@@ -34,21 +34,26 @@ export const tarsTrayStyles = stylex.create({
     borderBottomWidth: vars["--aui-border-width-hairline"], borderBottomStyle: "solid", borderBottomColor: vars["--aui-color-border-subtle"],
   },
   panelTitle: { flex: 1, minWidth: 0, margin: 0 },
+  search: { display: "grid", minWidth: 0, paddingInline: vars["--aui-space-12"], paddingBlockStart: vars["--aui-space-12"] },
+  panelBody: { display: "flex", flexDirection: "column", flex: 1, minHeight: 0 },
+  tray: { display: "flex", flexDirection: "column", minHeight: 0, minWidth: 0 },
+  recovery: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: vars["--aui-space-8"] },
+  filters: { display: "grid", gap: vars["--aui-space-8"], paddingInline: vars["--aui-space-16"], paddingBlockStart: vars["--aui-space-12"], paddingBlockEnd: vars["--aui-space-4"], flexShrink: 0 },
   /**
-   * The tray's scroll container. Its inline pad is the focus ring's bleed
+   * The list scrolls independently of the filters. Its inline pad is the focus ring's bleed
    * gutter (`space.4`), so a lane's heading and its cards start on the panel
    * bar's icon edge (`space.16` with the trigger's and the cards' own pad), as
    * the side view's body does. It has no top pad: lane titles pin to the
    * content edge, without a gap for scrolling cards to show through.
    */
-  panelBody: { flex: 1, minHeight: 0, overflowY: "auto", paddingBlockStart: 0, paddingBlockEnd: vars["--aui-space-8"], paddingInline: vars["--aui-space-4"] },
+  list: { minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", paddingBlockEnd: vars["--aui-space-8"], paddingInline: vars["--aui-space-4"] },
   /** The narrow tray: anchored to its indicator, wider and taller than a default popover so a card fits. */
   popover: {
     inlineSize: `min(${TRAY_WIDTH}, calc(100dvw - 2 * ${vars["--aui-space-16"]}))`,
     maxBlockSize: `min(calc(100dvh - ${vars["--aui-space-64"]}), var(--available-height, calc(100dvh - ${vars["--aui-space-32"]})))`,
   },
   /** Portaled outside the view, so it restates the view's Korean line-break policy (`textWrap.keepAll`, applied with this body). */
-  popoverBody: { paddingInline: vars["--aui-space-4"], paddingBlockEnd: vars["--aui-space-8"] },
+  popoverBody: { display: "flex", flexDirection: "column", minHeight: 0, minWidth: 0 },
   latest: { maxWidth: "24ch", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   indicator: { display: "inline-flex", alignItems: "center", gap: vars["--aui-space-8"], minWidth: 0, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" },
   /**
@@ -67,7 +72,7 @@ export const tarsTrayStyles = stylex.create({
   laneHeadOnRaised: { backgroundColor: vars["--aui-color-surface-raised"] },
   laneHeader: { flex: 1, minWidth: 0, margin: 0, paddingBlock: vars["--aui-space-12"], paddingInlineStart: vars["--aui-space-12"] },
   requestInfo: {
-    maxWidth: "40%", overflowWrap: "anywhere", lineHeight: vars["--aui-line-height-control"], display: "flex", alignItems: "baseline", flexWrap: "wrap", columnGap: vars["--aui-space-8"], minWidth: 0,
+    maxWidth: "100%", overflowWrap: "anywhere", lineHeight: vars["--aui-line-height-control"], display: "flex", alignItems: "baseline", flexWrap: "wrap", columnGap: vars["--aui-space-8"], minWidth: 0,
     fontSize: vars["--aui-font-size-row"], color: vars["--aui-color-text-muted"], fontVariantNumeric: "tabular-nums",
   },
   /** The AUI #809 in-surface section title: 15/500. */
@@ -96,16 +101,20 @@ export const tarsTrayStyles = stylex.create({
    * asked for.
    */
   card: { gap: vars["--aui-space-4"], paddingBlockEnd: vars["--aui-space-12"] },
+  currentCard: { borderColor: vars["--aui-color-border-focus"] },
   /** Line one: the title, then the detail's chevron on the first line's end. */
   cardHead: { display: "flex", alignItems: "flex-start", gap: vars["--aui-space-8"], minWidth: 0 },
-  cardHeading: { flex: 1, minWidth: 0, margin: 0 },
+  cardIdentity: { flex: 1, minWidth: 0, display: "grid" },
+  cardHeading: { minWidth: 0, margin: 0 },
   /**
    * The title is a link to the work's task. It wraps like the run card's
    * title and keeps the card's text edge: the hover wash is the button's own.
    */
   cardTitle: {
     display: "flex", alignItems: "flex-start", justifyContent: "flex-start", width: "100%", minWidth: 0,
-    paddingBlock: 0, paddingInline: 0, textAlign: "start", whiteSpace: "normal",
+    // Match the first line to the two xs controls in both densities; later lines retain normal leading.
+    paddingBlock: `max(${vars["--aui-space-2"]}, (${vars["--aui-control-height-xs"]} - ${vars["--aui-line-height-control"]}) / 2)`,
+    paddingInline: 0, textAlign: "start", whiteSpace: "normal",
     color: vars["--aui-color-text"], fontSize: vars["--aui-font-size-body"], fontWeight: vars["--aui-font-weight-medium"], lineHeight: vars["--aui-line-height-control"],
   },
   /** Work whose task does not exist yet: the same title, as text. */
@@ -123,6 +132,8 @@ export const tarsTrayStyles = stylex.create({
     overflowWrap: "anywhere", overflow: "hidden", display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2,
   },
   /** A step that is the user's reads in the body ink; every other line stays muted. */
+  quietIcon: { flexShrink: 0, width: vars["--aui-control-icon-size-sm"], height: vars["--aui-control-icon-size-sm"], color: vars["--aui-color-warning-text"] },
+  quietText: { color: vars["--aui-color-warning-text"] },
   cardNextYours: { color: vars["--aui-color-text"] },
   cardNextActor: { fontWeight: vars["--aui-font-weight-medium"], color: vars["--aui-color-text"] },
   /**
@@ -139,6 +150,13 @@ export const tarsTrayStyles = stylex.create({
   cardDetailHidden: { display: "none" },
   /** The detail's last row: the secondary controls, then the step count and the work's views on the end. */
   cardDetailFoot: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: vars["--aui-space-8"], minWidth: 0 },
+  inputRow: {
+    display: "flex", width: "100%", minWidth: 0, alignItems: "center", gap: vars["--aui-space-8"],
+    paddingBlock: vars["--aui-space-4"], paddingInline: 0, textAlign: "start", whiteSpace: "normal",
+    fontSize: vars["--aui-font-size-row"], lineHeight: vars["--aui-line-height-control"],
+  },
+  inputLabel: { flex: 1, minWidth: 0, overflowWrap: "anywhere" },
+  inputStatus: { flexShrink: 0, maxWidth: "38%" },
   cardDetailSpacer: { flex: "1 1 0", minWidth: 0 },
   /** A queued card is a drop target; its closest-edge indicator line anchors to it. */
   queuedItem: { position: "relative" },

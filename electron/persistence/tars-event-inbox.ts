@@ -181,6 +181,56 @@ export class TarsEventInbox {
       .all(limit).map((row) => this.read(row)!).reverse();
   }
 
+  /** Called within the transaction failing the message. Keep the billed start,
+   * but never count a failed judgment as a successful follow-up or replay it. */
+  failFollowUp(key: string, messageId: string, now: string): TarsEvent | null {
+    const event = this.get(key);
+    if (event?.status !== "followedUp" || event.messageId !== messageId) return null;
+    const failed = TarsEventSchema.parse({ ...event, status: "failed", processedAt: now });
+    this.db.prepare("UPDATE tars_events SET status = 'failed', body_json = ? WHERE event_key = ? AND status = 'followedUp'")
+      .run(JSON.stringify(failed), key);
+    this.reopenCoveredWaits(failed);
+    this.changes?.emit("snapshot", "conversation");
+    return failed;
+  }
+
+  /** Retire alerts when the user's answer commits, so snapshot reads never
+   * rescan the conversation history or deserialize past attachments. */
+  acknowledgeFailures(ids: readonly string[], messageId: string): boolean {
+    let changed = false;
+    for (const id of new Set(ids)) {
+      const update = this.db.prepare(`UPDATE tars_events SET status = 'superseded',
+        body_json = json_set(body_json, '$.status', 'superseded')
+        WHERE responsibility_id = ? AND status = 'failed' AND
+          (SELECT rowid FROM tars_messages WHERE id = json_extract(tars_events.body_json, '$.messageId')) <
+          (SELECT rowid FROM tars_messages WHERE id = ?)`).run(id, messageId);
+      if (Number(update.changes)) changed = true;
+    }
+    return changed;
+  }
+
+  /** A newer assessment or a user request for the same work retires the alert.
+   * PR polls can change a revision without changing the head or review episode. */
+  currentFailures(rows: readonly TarsResponsibility[]): Map<string, string> {
+    const failures = new Map<string, string>();
+    if (!rows.length || !this.messagesReady()) return failures;
+    const failed = this.db.prepare(`SELECT e.body_json FROM tars_events e
+      JOIN tars_messages m ON m.id = json_extract(e.body_json, '$.messageId') AND m.state = 'failed'
+      WHERE e.status = 'failed' AND NOT EXISTS (
+        SELECT 1 FROM tars_events newer WHERE newer.responsibility_id = e.responsibility_id AND newer.rowid > e.rowid
+          AND newer.status IN ('pending', 'followedUp', 'failed', 'exhausted'))
+      ORDER BY e.rowid DESC`).all();
+    if (!failed.length) return failures;
+    const byId = new Map(rows.map(row => [row.id, row]));
+    for (const stored of failed) {
+      const event = this.read(stored)!;
+      const row = byId.get(event.responsibilityId);
+      if (!row || !event.messageId || row.agentRunId !== event.attempt || !isTarsEventCurrent(event, row)) continue;
+      failures.set(row.id, event.messageId);
+    }
+    return failures;
+  }
+
   /** Settles a pending event once; anything else is returned unchanged, so a replay never rewrites an outcome. */
   settle(key: string, status: Exclude<TarsEventStatus, "pending">, now: string, messageId: string | null = null, progress: string | null = null): TarsEvent {
     return this.write(() => {

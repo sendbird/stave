@@ -16,6 +16,7 @@ interface TurnRow {
 /** One completed turn of a named task; `key` is the caller's own name for that task. */
 export interface TaskTurnUsage {
   key: string;
+  helper?: boolean;
   providerId: string;
   /** Null when the turn's model was not recorded. */
   modelId: string | null;
@@ -34,7 +35,7 @@ export interface TaskTurnUsage {
  * prompt-free usage row of the same turn when it exists.
  */
 export function readTaskTurnUsage(db: TurnReadDatabase, args: {
-  tasks: ReadonlyArray<{ key: string; workspaceId: string; taskId: string }>;
+  tasks: ReadonlyArray<{ key: string; workspaceId: string; taskId: string; helper?: boolean; started?: string; ended?: string | null }>;
   from: string;
   until: string;
   limit: number;
@@ -50,10 +51,12 @@ export function readTaskTurnUsage(db: TurnReadDatabase, args: {
     const remaining = args.limit - turns.length;
     if (remaining <= 0) { truncated = true; break; }
     // One more than the budget shows whether this task had more.
-    const rows = read.all(task.workspaceId, task.taskId, args.from, args.until, remaining + 1) as TurnRow[];
+    const from = task.started && task.started > args.from ? task.started : args.from;
+    const until = task.ended && task.ended < args.until ? task.ended : args.until;
+    const rows = read.all(task.workspaceId, task.taskId, from, until, remaining + 1) as TurnRow[];
     if (rows.length > remaining) truncated = true;
     for (const row of rows.slice(0, remaining)) {
-      turns.push({ key: task.key, providerId: row.provider_id, modelId: row.model_id,
+      turns.push({ key: task.key, ...(task.helper ? { helper: true } : {}), providerId: row.provider_id, modelId: row.model_id,
         createdAt: row.created_at, completedAt: row.completed_at, usage: parsePersistedTurnUsage(row.usage_json) });
     }
   }

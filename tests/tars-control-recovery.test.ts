@@ -193,3 +193,21 @@ test("#12 a saved correction crosses only the eligible completion transition, in
   changed.store.patch(changed.current().id, changed.current().revision, { detail: "Another intervening edit" }, NOW);
   expect((await changed.click("message", "unrelated-change", stale, "Correct it")).record.reason).toBe("stale");
 });
+
+test("a second verification retry cannot queue a duplicate repair after restart", async () => {
+  const f = fixture();
+  f.observe({ state: "blocked", detailCode: "incompleteReport", detail: "Missing a criterion" });
+  await f.tick();
+  await f.reopen({ continueWork: async () => "busy" });
+  const first = (await f.click("retryStage", "repair-first")).record;
+  expect(first.delivery?.status).toBe("queued");
+  await f.tick();
+  await f.reopen({ continueWork: async () => "busy" });
+  const second = (await f.click("retryStage", "repair-again")).record;
+  expect(second.status).toBe("rejected");
+  expect(f.conversations.listOpenDeliveries().map(record => record.requestId)).toEqual(["repair-first"]);
+  await f.reopen();
+  await f.tick();
+  expect(f.continuations()).toBe(1);
+  expect(f.conversations.listOpenDeliveries()).toEqual([]);
+});

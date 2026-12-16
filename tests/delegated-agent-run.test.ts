@@ -120,6 +120,7 @@ function harness(providerId: "claude-code" | "codex" = "codex", options: { agent
     runSupervisedTurn: async args => {
       calls.push(args);
       options.beforeTurnStart?.(args.prompt);
+      args.beforePromptPersist?.();
       const turnId = args.turnId ?? `turn-${calls.length}`;
       clock = new Date(clock.getTime() + 1000);
       turns.push({ id: turnId, createdAt: clock.toISOString(), completedAt: null });
@@ -814,6 +815,24 @@ for (const providerId of ["codex", "claude-code"] as const) test(`${providerId}:
     readHelpers: async () => [detail], readCurrent: id => h.runs.getAggregate(id), guardRoot: () => {}, reply: h.runtime.reply,
   })).rejects.toThrow("no longer waits");
   expect(h.calls).toHaveLength(2);
+});
+
+test("a Tars helper losing its owner at prompt persistence stays blocked without spending a turn", async () => {
+  let changed = false;
+  const h = harness("codex", { adaptive: true, tarsRoot: true, beforeTurnStart: () => { changed = true; } });
+  const child = await h.start(), agentRunId = child.agentRunId!;
+  await h.runtime.blockStage({ agentRunKey: "turn-1", block: { kind: "input", missing: "Which test target?" } });
+  h.end("turn-1");
+  await h.runtime.requestTick();
+  const { stageId, attempt } = (await h.runtime.get({ agentRunId })).stages[0]!;
+  const before = h.runs.readResources("root");
+  changed = false;
+  await expect(h.runtime.reply({ agentRunId, stageId, attempt, feedback: "Use the existing target." }, () => {
+    if (changed) throw new Error("Changed owner");
+  })).rejects.toThrow("Changed owner");
+  expect(h.turns).toHaveLength(1);
+  expect(h.runs.readResources("root")).toEqual(before);
+  expect((await h.runtime.get({ agentRunId })).stages[0]?.status).toBe("blocked");
 });
 
 describe("a helper start or a reply that only has to wait is queued", () => {

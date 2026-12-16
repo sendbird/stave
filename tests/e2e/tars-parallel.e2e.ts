@@ -10,7 +10,7 @@ for (const theme of ["light", "dark"]) for (const lang of ["en", "ko"]) for (con
       if (width === 600) await page.getByRole("button", { name: lang === "ko" ? "확인 필요 1 · 진행 중 3 · 끝난 일 1" : "1 needs you · 3 in progress · 1 done", exact: true }).click();
       const wait = page.locator('[data-tars-queue-wait="capacity"]').filter({ visible: true });
       // The card's line names the wait in its own short words; the scheduler's full reason is in the detail.
-      await expect(wait).toContainText(lang === "ko" ? "대기: 빈 자리 — 1개 중 1개 실행 중" : "Waiting: a free slot — 1 of 1 running");
+      await expect(wait).toContainText(lang === "ko" ? "대기: 전체 한도 · 1/1 사용 중" : "Waiting: global limit · 1/1 slots used");
       const box = await wait.evaluate((node) => {
         const a = node.getBoundingClientRect(), b = node.closest("[data-tars-card]")!.getBoundingClientRect();
         return { left: a.left - b.left, right: b.right - a.right, scroll: node.scrollWidth, client: node.clientWidth };
