@@ -3159,9 +3159,9 @@ export async function streamClaudeWithSdk(
       responseStylePrompt: args.runtimeOptions?.responseStylePrompt,
       agentInstructions: args.runtimeOptions?.agentInstructions,
       delegationBrief: args.runtimeOptions?.delegationBrief,
+      providerBrowserBackend: args.runtimeOptions?.providerBrowserBackend,
       // Gates the Lens block: its tools only exist when the Stave local MCP
       // is registered, so this must be resolved before the prompt is built.
-      providerBrowserBackend: args.runtimeOptions?.providerBrowserBackend,
       hasStaveLocalMcp: resolvedMcpServers.hasStaveLocalMcp,
       secondaryReadOnly,
     });

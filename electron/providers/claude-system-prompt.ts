@@ -1,4 +1,3 @@
-import { buildBrowseBrowserInstructions } from "../../src/lib/provider-browser";
 /**
  * The system prompt Stave gives every Claude session: a cacheable static prefix
  * (turn rules, the user's base prompt, response style, browser and Lens policy)
@@ -7,6 +6,7 @@ import { buildBrowseBrowserInstructions } from "../../src/lib/provider-browser";
  *
  * Used by: `claude-sdk-runtime.ts`.
  */
+import { buildBrowseBrowserInstructions } from "../../src/lib/provider-browser";
 import { currentMcpDelegationPrompt } from "../provider-accounts/mcp-delegation";
 import { currentProviderAccountId } from "../provider-accounts/runtime-scope";
 import {
@@ -53,8 +53,9 @@ export function buildClaudeSystemPrompt(args: {
    * Whether the Stave local MCP is registered for this session. The Lens block
    * is included only then, because its tools do not otherwise exist.
    */
-  providerBrowserBackend?: "native" | "browse";
   hasStaveLocalMcp?: boolean;
+  /** The `@web` connection the browser policy block describes. */
+  providerBrowserBackend?: "native" | "browse";
   /**
    * A read-only secondary or tool-less turn: it cannot write files, so the
    * scratch folder instruction is left out. Matches the Codex adapter.

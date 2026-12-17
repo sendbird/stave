@@ -291,11 +291,16 @@ test("browse never inherits native Chrome automatic approval", async () => {
   }
 });
 
-test("native instruction bytes match the pre-feature baseline", async () => {
-  const { createHash } = await import("node:crypto");
+test("the native connection keeps the provider Chrome instructions unchanged", async () => {
   const { CLAUDE_STAVE_NATIVE_BROWSER_INSTRUCTIONS } = await import("../electron/providers/claude-browser-instructions");
-  const { CODEX_STAVE_NATIVE_BROWSER_INSTRUCTIONS } = await import("../electron/providers/codex-runtime-config");
-  const digest = (value: string) => createHash("sha256").update(value).digest("hex");
-  expect(digest(CLAUDE_STAVE_NATIVE_BROWSER_INSTRUCTIONS)).toBe("50eb7f3613ca668ed71c942ec8ff5569b498ad84d9258d9803d23dd6fa464314");
-  expect(digest(CODEX_STAVE_NATIVE_BROWSER_INSTRUCTIONS)).toBe("4da2e8f1d6b6f71db357b102d2a7dbd3ae417915e9dd9b0d9ad975eda56510c3");
+  const { buildClaudeSystemPrompt } = await import("../electron/providers/claude-system-prompt");
+  const { CODEX_STAVE_NATIVE_BROWSER_INSTRUCTIONS, buildCodexDeveloperInstructions } = await import("../electron/providers/codex-runtime-config");
+  const claude = (backend?: "native" | "browse") => buildClaudeSystemPrompt({ cwd: "/tmp/workspace", providerBrowserBackend: backend });
+  expect(claude("native")).toEqual(claude());
+  expect(JSON.stringify(claude())).toContain(JSON.stringify(CLAUDE_STAVE_NATIVE_BROWSER_INSTRUCTIONS).slice(1, -1));
+  expect(JSON.stringify(claude("browse"))).not.toContain(JSON.stringify(CLAUDE_STAVE_NATIVE_BROWSER_INSTRUCTIONS).slice(1, -1));
+  const codex = (backend?: "native" | "browse") => buildCodexDeveloperInstructions({ runtimeOptions: backend ? { providerBrowserBackend: backend } : undefined });
+  expect(codex("native")).toBe(codex());
+  expect(codex()).toContain(CODEX_STAVE_NATIVE_BROWSER_INSTRUCTIONS);
+  expect(codex("browse")).not.toContain(CODEX_STAVE_NATIVE_BROWSER_INSTRUCTIONS);
 });
