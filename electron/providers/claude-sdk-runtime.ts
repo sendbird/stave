@@ -1,6 +1,6 @@
 import { loadSharedMcpRegistry, recordSharedMcpSession } from "./shared-mcp-runtime";
 import { createClaudeBackgroundTaskObserver } from "./claude-background-tasks";
-import { attachBrowseClaudeServer } from "./browse-browser";
+import { resolveBrowseClaudeServer } from "./browse-browser";
 import { runQuestionRequestId, RUN_QUESTION_WAIT_STOP_REASON } from "../../src/lib/agent-runs/persistent-question";
 import { currentProviderAccountId, providerAccountKey, providerAccountKeyMatchesTask } from "../provider-accounts/runtime-scope";
 import { currentClaudeGateway, validateClaudeGatewayModel } from "../provider-accounts/gateway-runtime";
@@ -489,6 +489,7 @@ async function resolveClaudeMcpServersForQuery(args: {
   claudeConfigDir?: string;
   unattendedAutomationAuthorizationToken?: string;
   includeSharedRegistry?: boolean;
+  browseServer?: McpServerConfig;
 }) {
   const staveServers = await resolveEmbeddedStaveLocalMcpServers({
     turnGrants: args.turnGrants,
@@ -506,6 +507,7 @@ async function resolveClaudeMcpServersForQuery(args: {
     claudeConfigDir,
     sharedStateFilePath: resolveSharedClaudeMcpStateFile({ claudeConfigDir }),
     staveServers,
+    browseServer: args.browseServer,
     sharedEntries: args.includeSharedRegistry ? await loadSharedMcpRegistry() : undefined,
     strict: args.runtimeOptions?.claudeStrictMcpConfig === true,
     onDiagnostic: logClaudeMcpConfigDiagnostic,
@@ -3141,6 +3143,18 @@ export async function streamClaudeWithSdk(
     requireCompactResumeSession(
       args.conversation?.input.content ?? args.prompt, existingSessionId,
     );
+    const providerBrowserRequested = shouldActivateProviderBrowser({
+      prompt: args.prompt,
+      secondaryReadOnly,
+      unattendedAutomation: Boolean(args.unattendedAutomation),
+      alwaysEnabled: args.runtimeOptions?.providerBrowserAlwaysOn === true,
+      autoFallbackEnabled:
+        args.runtimeOptions?.providerBrowserAutoFallback === true,
+      autoArmEnabled: args.runtimeOptions?.providerBrowserAutoArm === true,
+      autoFallbackDomains: parseProviderBrowserDomains(
+        args.runtimeOptions?.providerBrowserAutoFallbackDomains,
+      ),
+    });
     const resolvedMcpServers = secondaryReadOnly
       ? { mcpServers: undefined, hasStaveLocalMcp: false, selection: undefined }
       : await resolveClaudeMcpServersForQuery({
@@ -3150,6 +3164,10 @@ export async function streamClaudeWithSdk(
           runtimeOptions: args.runtimeOptions,
           claudeConfigDir: claudeRuntimeEnv.CLAUDE_CONFIG_DIR,
           includeSharedRegistry: true,
+          browseServer: resolveBrowseClaudeServer({
+            requested: providerBrowserRequested, backend: args.runtimeOptions?.providerBrowserBackend,
+            createServer: (command, env): McpServerConfig => ({ type: "stdio", command, args: ["mcp"], env }),
+          }),
           unattendedAutomationAuthorizationToken:
             args.unattendedAutomation?.authorizationToken,
         });
@@ -3170,26 +3188,8 @@ export async function streamClaudeWithSdk(
       envValue: process.env.STAVE_CLAUDE_PERMISSION_MODE?.trim(),
       fallback: "acceptEdits",
     });
-    const providerBrowserRequested = shouldActivateProviderBrowser({
-      prompt: args.prompt,
-      secondaryReadOnly,
-      unattendedAutomation: Boolean(args.unattendedAutomation),
-      alwaysEnabled: args.runtimeOptions?.providerBrowserAlwaysOn === true,
-      autoFallbackEnabled:
-        args.runtimeOptions?.providerBrowserAutoFallback === true,
-      autoArmEnabled: args.runtimeOptions?.providerBrowserAutoArm === true,
-      autoFallbackDomains: parseProviderBrowserDomains(
-        args.runtimeOptions?.providerBrowserAutoFallbackDomains,
-      ),
-    });
     let activeSessionId: string | undefined;
     let reportedWriteLoss = false;
-    resolvedMcpServers.mcpServers = attachBrowseClaudeServer({
-      requested: providerBrowserRequested,
-      backend: args.runtimeOptions?.providerBrowserBackend,
-      servers: resolvedMcpServers.mcpServers,
-      createServer: (command, env): McpServerConfig => ({ type: "stdio", command, args: ["mcp"], env }),
-    });
     // Observe effective modes without changing the requested permission policy.
     const claudeAutoModeNotice = createClaudeAutoModeNotice();
     const claudeQuestionCapabilities = createClaudeQuestionCapabilityTracker();

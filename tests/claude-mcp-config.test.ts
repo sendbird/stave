@@ -400,6 +400,25 @@ describe("Claude MCP config file", () => {
     rmSync(tempRoot, { recursive: true, force: true });
   });
 
+  test("adds browse on top of the native catalog and never replaces it", async () => {
+    const cwd = await makeTempDirectory();
+    const claudeConfigDir = await makeTempDirectory();
+    const browseServer = { type: "stdio" as const, command: "/tmp/bin/browse", args: ["mcp"] };
+    const github = { type: "stdio" as const, command: "gh-mcp" };
+    await writeFile(path.join(claudeConfigDir, ".claude.json"), JSON.stringify({ mcpServers: { github } }));
+    // No Stave or shared servers: the native catalog would otherwise be read from files.
+    expect(await resolveClaudeMcpServers({ cwd, claudeConfigDir })).toBeUndefined();
+    expect(await resolveClaudeMcpServers({ cwd, claudeConfigDir, browseServer })).toEqual({ github, browse: browseServer });
+    expect(await resolveClaudeMcpServers({ cwd, claudeConfigDir, staveServers, browseServer })).toEqual({ github, ...staveServers, browse: browseServer });
+    expect(await resolveClaudeMcpServers({ cwd, claudeConfigDir, browseServer, strict: true })).toEqual({ browse: browseServer });
+    for (const configured of [{ browse: { type: "stdio", command: "custom" } }, { mine: { type: "stdio", command: "/opt/bin/browse" } }]) {
+      await writeFile(path.join(claudeConfigDir, ".claude.json"), JSON.stringify({ mcpServers: { github, ...configured } }));
+      // A configured browse server stays the only one, still read from the files.
+      expect(await resolveClaudeMcpServers({ cwd, claudeConfigDir, browseServer })).toBeUndefined();
+      expect(await resolveClaudeMcpServers({ cwd, claudeConfigDir, staveServers, browseServer })).toEqual({ github, ...configured, ...staveServers });
+    }
+  });
+
   test("keeps the Stave server token off the command line and out of the environment", async () => {
     const cwd = await makeTempDirectory();
     const claudeConfigDir = await makeTempDirectory();

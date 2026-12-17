@@ -30,16 +30,16 @@ export function hasBrowseServer(servers: Record<string, unknown>) {
   ));
 }
 
-export function attachBrowseClaudeServer<T>(args: {
+/** The browse server for a Claude turn, or undefined when this turn gets none. */
+export function resolveBrowseClaudeServer<T>(args: {
   requested: boolean;
   backend?: string;
-  servers: Record<string, T> | undefined;
   createServer: (executable: string, env: Record<string, string>) => T;
   resolveExecutable?: () => string | null;
-}): Record<string, T> | undefined {
-  if (!args.requested || args.backend !== "browse" || hasBrowseServer(args.servers ?? {})) return args.servers;
+}): T | undefined {
+  if (!args.requested || args.backend !== "browse") return undefined;
   const executable = (args.resolveExecutable ?? resolveBrowseExecutable)();
-  return executable ? { ...args.servers, browse: args.createServer(executable, { ...BROWSE_MCP_ENV }) } : args.servers;
+  return executable ? args.createServer(executable, { ...BROWSE_MCP_ENV }) : undefined;
 }
 
 export async function resolveBrowseCodexOverrides(args: {
