@@ -8,7 +8,7 @@ import {
   AccordionContent,
 } from "@/components/ui/accordion";
 import { workspaceInformationPanelStyles as panelStyles } from "./workspace-information-panel.styles";
-import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
+import { Textarea } from "@/components/ui/textarea";
 import { useEffect, useId, useRef, useState } from "react";
 import { ActionButton } from "@/components/system/ActionButton";
 import { VisuallyHidden } from "@/components/aui/components/VisuallyHidden";
@@ -315,7 +315,7 @@ function WorkspaceResumeBriefEditor(props: WorkspaceResumeBriefProps) {
                     className={sx(styles.fieldLabel)}
                   >
                     {tI18n("workspace:workspaceResumeBrief.instructionsForAllTasks")}</label>
-                  <PromptTextarea controlOnly
+                  <Textarea
                     id={`${id}-instructions`}
                     aria-describedby={`${id}-instructions-hint`}
                     maxLength={SHARED_INSTRUCTIONS_MAX_LENGTH}

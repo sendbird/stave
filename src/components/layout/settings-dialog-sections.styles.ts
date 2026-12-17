@@ -409,7 +409,7 @@ export const settingsSectionsStyles = stylex.create({
   },
   input8Mono: {
     fontFamily: vars["--aui-font-mono"],
-    fontSize: vars["--aui-font-size-body"],
+    fontSize: vars["--aui-font-size-caption"],
     blockSize: vars["--aui-control-height-xs"],
   },
 

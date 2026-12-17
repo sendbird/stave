@@ -120,7 +120,7 @@ export const craneConnectorStyles = stylex.create({
   },
   fieldLabel: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],
   },
   urlRow: {

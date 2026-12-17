@@ -425,25 +425,26 @@ for (const [lang, density, theme, width] of [
   ["en", "regular", "light", 1216],
   ["ko", "compact", "dark", 680],
 ] as const) {
-  test(`Kickoff keeps prompt text at the conversation size through review · ${lang} ${density}`, async ({ page }) => {
+  test(`Kickoff fields keep the form control size at any chat font size · ${lang} ${density}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 860 });
     await page.goto("/?stavePreview=kickoff&agent=1");
     const source = page.locator("#kickoff-source");
     await expect(source).toBeVisible({ timeout: 30_000 });
-    const size = await page.evaluate(async ({ lang, density, theme }) => {
-      const { useAppStore, applyAppLocale, applyThemeClass, applyUiDensity } = await import("/tests/e2e/prompt-field-runtime.ts");
+    await page.evaluate(async ({ lang, density, theme }) => {
+      const { applyAppLocale, applyThemeClass, applyUiDensity } = await import("/tests/e2e/prompt-field-runtime.ts");
       applyAppLocale(lang);
       applyThemeClass({ enabled: theme === "dark" });
       applyUiDensity({ density });
       await document.fonts.ready;
-      return useAppStore.getState().settings.messageFontSize;
     }, { lang, density, theme });
-    await expect(source).toHaveCSS("font-size", `${size}px`);
+    // The source reads at the same body size as the selects below it.
+    await expect(source).toHaveCSS("font-size", "14px");
     await page.evaluate(async () => {
       const { useAppStore } = await import("/tests/e2e/prompt-field-runtime.ts");
       useAppStore.setState((state) => ({ settings: { ...state.settings, messageFontSize: 24 } }));
     });
-    await expect(source).toHaveCSS("font-size", "24px");
+    // The chat font size sizes the conversation, not this dialog's fields.
+    await expect(source).toHaveCSS("font-size", "14px");
     await expect(source).toBeFocused();
     await expect(source).toHaveValue(/Tighten/);
     await page.getByRole("button", { name: lang === "ko" ? "AI 건너뛰기" : "Skip AI" }).click();
@@ -451,13 +452,13 @@ for (const [lang, density, theme, width] of [
     await expect(prompts.first()).toBeVisible();
     expect(await prompts.count()).toBeGreaterThanOrEqual(2);
     for (const prompt of await prompts.all()) {
-      await expect(prompt).toHaveCSS("font-size", "24px");
+      await expect(prompt).toHaveCSS("font-size", "14px");
       expect(await prompt.evaluate((field) => field.scrollWidth - field.clientWidth)).toBeLessThanOrEqual(1);
     }
   });
 }
 
-test("the auto-growing agent prompt measures the same text it displays and technical inputs keep body type", async ({ page }) => {
+test("the auto-growing agent prompt measures the same text it displays and form fields keep body type", async ({ page }) => {
   await page.goto("/?stavePreview=aui-regressions&theme=light");
   await expect(page.locator("main svg").first()).toBeVisible({ timeout: 30_000 });
   await page.evaluate(async () => {
@@ -476,7 +477,8 @@ test("the auto-growing agent prompt measures the same text it displays and techn
     await document.fonts.ready;
   });
   const prompt = page.locator("#input-sizing textarea");
-  await expect(prompt).toHaveCSS("font-size", "20px");
+  // A 20px chat font size does not resize a form field.
+  await expect(prompt).toHaveCSS("font-size", "14px");
   await prompt.fill("One\nTwo\nThree\nFour\nFive\nSix");
   // The six lines are within the eight-line cap. Allow integer scroll rounding only.
   await expect.poll(() => prompt.evaluate((field) => field.scrollHeight - field.clientHeight)).toBeLessThanOrEqual(1);

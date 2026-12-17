@@ -276,7 +276,7 @@ export const kickoffStyles = stylex.create({
   labeledFieldTight: {
     display: "grid",
     gap: 6,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],
   },
   monoInput: {

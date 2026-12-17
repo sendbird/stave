@@ -229,8 +229,6 @@ If the workspace is created but saving it to the list fails, the first prompt is
 
 If an agent run cannot start, open the task from the warning to review its saved draft. If a failed message appears in the conversation, you can retry it there.
 
-The source, first task prompt and additional instructions use the chat message font size.
-
 Screens: [Kick off workspace](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/kickoff.png)
 
 ## 2. Open a task and send a request

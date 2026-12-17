@@ -198,7 +198,7 @@ test.describe("Tars clear, retention and suggestions", () => {
     const instructions = page.getByLabel("Standing instructions");
     await expect(instructions).toHaveValue(/^- Lead with the answer or the decision you need from me/);
     await expect(page.locator("[data-tars-instructions-default]")).toHaveCount(0);
-    await expect(instructions).toHaveCSS("font-size", "16px");
+    await expect(instructions).toHaveCSS("font-size", "14px");
   });
 
   test("existing empty profiles show default instructions and custom edits can be saved or reset", async ({ page }) => {

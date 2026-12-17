@@ -1,4 +1,4 @@
-import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
+import { Textarea } from "@/components/ui/textarea";
 import { I18N_NAMESPACES, i18n, useTranslation } from "@/i18n";
 import {
   ArrowDown,
@@ -82,7 +82,7 @@ function KickoffDraftTextarea(props: {
   const [draft, setDraft] = useState(props.value);
   useEffect(() => setDraft(props.value), [props.value]);
   return (
-    <PromptTextarea controlOnly
+    <Textarea
       value={draft}
       xstyle={props.xstyle}
       onChange={(event) => setDraft(event.target.value)}
@@ -148,7 +148,7 @@ function KickoffPromptField(props: {
       description={t("settings:settingsDialogKickoffSection.instructsTheOneShotResolverSource")}
     >
       <div className={sx(kickoffSectionStyles.promptField)}>
-        <PromptTextarea controlOnly
+        <Textarea
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onBlur={() => {

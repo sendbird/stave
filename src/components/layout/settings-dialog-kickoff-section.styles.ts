@@ -106,7 +106,7 @@ export const kickoffSectionStyles = stylex.create({
   labelField: {
     display: "grid",
     gap: vars["--aui-space-8"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],
   },
   labelFieldBlock: {

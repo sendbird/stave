@@ -127,7 +127,7 @@ export const targetsTabStyles = stylex.create({
     gap: vars["--aui-space-4"],
   },
   fieldLabel: {
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],
     color: vars["--aui-color-text"],
   },

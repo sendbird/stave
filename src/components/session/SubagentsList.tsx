@@ -1,4 +1,4 @@
-import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
+import { Textarea } from "@/components/aui/components/Textarea";
 import { AgentCard } from "@/components/aui/components/AgentSummary";
 import { i18n, useTranslation } from "@/i18n";
 import * as stylex from "@stylexjs/stylex";
@@ -252,7 +252,7 @@ function SubagentsTrayActions(props: {
             void submit();
           }}
         >
-          <PromptTextarea
+          <Textarea
             autoFocus
             size="sm"
             label={i18n.t("session:subagentsSection.retryFailedLabel")}

@@ -36,7 +36,7 @@ export const workspaceResumeBriefStyles = stylex.create({
   fieldLabel: {
     color: vars["--aui-color-text"],
     display: "block",
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],
   },
   fieldHint: {

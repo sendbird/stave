@@ -1,4 +1,4 @@
-import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
+import { Textarea } from "@/components/aui/components/Textarea";
 import { i18n, useTranslation } from "@/i18n";
 import { useEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
@@ -91,7 +91,7 @@ export function NewAgentDialog(props: {
       description={i18n.t("agents:newAgentDialog.description")}
     >
       <section className={sx(styles.draftPanel)} aria-label={i18n.t("agents:newAgentDialog.ariaLabel")}>
-        <PromptTextarea
+        <Textarea
           label={i18n.t("agents:newAgentDialog.label")}
           placeholder={i18n.t("agents:newAgentDialog.placeholder")}
           value={description}

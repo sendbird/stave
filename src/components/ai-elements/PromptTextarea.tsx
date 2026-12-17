@@ -2,7 +2,10 @@ import type { ComponentProps } from "react";
 import { Textarea } from "@/components/aui/components/Textarea";
 import { useAppStore } from "@/store/app.store";
 
-/** Prompts and replies follow the conversation's font size, including in dialogs. */
+/**
+ * A reply typed beside the conversation follows its font size, like the composer.
+ * Form fields in dialogs, settings and panels use the plain Textarea's control size.
+ */
 export function PromptTextarea({ style, ...props }: ComponentProps<typeof Textarea>) {
   const fontSize = useAppStore((state) => state.settings.messageFontSize);
   return (

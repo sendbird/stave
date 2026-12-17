@@ -1,4 +1,4 @@
-import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
+import { Textarea } from "@/components/ui/textarea";
 import { describeAutomationDraftIssue } from "@/lib/automation-presentation";
 import { i18n, useTranslation } from "@/i18n";
 import { useMemo, useState } from "react";
@@ -161,7 +161,7 @@ export function CheckBackEditor(props: {
                   : tI18n("automation:checkBackEditor.sentToTheTaskEachTimeIt")
               }
             >
-              <PromptTextarea controlOnly
+              <Textarea
                 value={prompt}
                 onChange={(event) => setPrompt(event.target.value)}
                 placeholder={when === "pull_request" ? DEFAULT_PULL_REQUEST_WATCH_PROMPT : PROMPT_IDEAS[0]}

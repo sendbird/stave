@@ -14,7 +14,7 @@ import {
   ModelSelector,
 } from "@/components/ai-elements/model-selector";
 import { Button } from "@/components/ui";
-import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogClose,
@@ -188,7 +188,7 @@ export function CompareRunPrepareDialog(props: CompareRunPrepareDialogProps) {
               <p className={sx(styles.helpText)}>
                 {t("compare:compareRunPrepareDialog.thisExactRequestIsSentTo")}</p>
             </div>
-            <PromptTextarea controlOnly
+            <Textarea
               aria-label={t("compare:compareRunPrepareDialog.compareSharedBrief")}
               value={preparedPrompt}
               onChange={(event) => setPreparedPrompt(event.target.value)}
@@ -313,7 +313,7 @@ export function CompareRunPrepareDialog(props: CompareRunPrepareDialogProps) {
               <p className={sx(styles.helpText)}>
                 {t("compare:compareRunPrepareDialog.oneCriterionPerLineTheseRemain")}</p>
             </div>
-            <PromptTextarea controlOnly
+            <Textarea
               aria-label={t("compare:compareRunPrepareDialog.compareReviewCriteria")}
               value={criteriaDraft}
               onChange={(event) => setCriteriaDraft(event.target.value)}

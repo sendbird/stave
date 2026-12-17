@@ -16,7 +16,7 @@ export const taskPresetEditorStyles = stylex.create({
   },
   label: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],
   },
   option: {

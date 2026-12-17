@@ -13,7 +13,7 @@ export const dispatchFieldStyles = stylex.create({
   field: { display: "grid", gap: vars["--aui-space-8"] },
   fieldLabel: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],
   },
   hint: {

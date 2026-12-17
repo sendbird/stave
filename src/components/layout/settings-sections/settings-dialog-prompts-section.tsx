@@ -1,4 +1,4 @@
-import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
+import { Textarea } from "@/components/ui/textarea";
 import { I18N_NAMESPACES, useTranslation } from "@/i18n";
 import { useEffect, useState } from "react";
 import { RefreshCcw } from "lucide-react";
@@ -60,7 +60,7 @@ function PromptField({
 
   return (
     <LabeledField title={title} description={description}>
-      <PromptTextarea controlOnly
+      <Textarea
         xstyle={styles.promptTextarea}
         value={draft}
         onChange={(event) => setDraft(event.target.value)}

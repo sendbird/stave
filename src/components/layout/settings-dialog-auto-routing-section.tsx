@@ -2,7 +2,7 @@ import { I18N_NAMESPACES, useTranslation, i18n } from "@/i18n";
 import { Fragment, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui";
-import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
+import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/aui/components/Button";
 import { Tooltip } from "@/components/aui/components/Tooltip";
 import { VisuallyHidden } from "@/components/aui/components/VisuallyHidden";
@@ -1060,7 +1060,7 @@ export function SettingsAutoRoutingSection(props: {
         description={t("settingsConnections:settingsDialogAutoRoutingSection.previewTheLocalRulesWithHeuristic")}
         titleAccessory={<Sparkles className={sx(styles.icon)} aria-hidden="true" />}
       >
-        <PromptTextarea controlOnly
+        <Textarea
           aria-label={t("settingsConnections:settingsDialogAutoRoutingSection.dryRunPrompt")}
           className={sx(styles.testerTextarea)}
           placeholder={t("settingsConnections:settingsDialogAutoRoutingSection.eGPlanTheMigrationOf")}
