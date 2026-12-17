@@ -95,9 +95,7 @@ export const RuntimeOptionsObjectSchema = z
     claudePluginMode: z
       .union([z.literal("off"), z.literal("claude-config"), z.literal("all")])
       .optional(),
-    claudePluginOverrides: z
-      .record(z.string().min(1).max(200), z.boolean())
-      .optional(),
+    claudePluginOverrides: z.record(z.string().min(1).max(200), z.boolean()).optional(),
     claudeAgentName: z.string().max(200).optional(),
     claudeFallbackModel: z.string().max(500).optional(),
     claudeResumeSessionId: z.string().max(200).optional(),

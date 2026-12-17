@@ -1904,7 +1904,6 @@ export async function streamCodexWithAppServer(
         request: client.request.bind(client),
       });
 
-    const browseOverrides = await resolveBrowseCodexOverrides({ requested: providerBrowserRequested, backend: runtimeOptions?.providerBrowserBackend, cwd: runtimeCwd, request: client.request.bind(client) });
     const secretShellOverrides = buildSecretShellOverrides(boundSecretEnv);
     const boundSecretFingerprint = buildBoundSecretFingerprint(boundSecretEnv);
     const nativeSlashCommandTurn = Boolean(
@@ -1922,6 +1921,11 @@ export async function streamCodexWithAppServer(
           cwd: runtimeCwd,
           client,
         });
+    // A shared MCP entry already named or launching browse stays the only one.
+    const browseOverrides = await resolveBrowseCodexOverrides({
+      requested: providerBrowserRequested, backend: runtimeOptions?.providerBrowserBackend, cwd: runtimeCwd,
+      request: client.request.bind(client), sharedServers: sharedMcp?.overrides.mcp_servers,
+    });
     const mergedConfigOverrides = await mergeCodexTurnConfigOverrides({
       base: {
         ...(secondaryConfigOverrides ?? {}),

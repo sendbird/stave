@@ -115,6 +115,9 @@ test("browse uses array values and reaches start and resume without native plugi
   expect(await resolveBrowseCodexOverrides({ ...args, resolveExecutable: () => null })).toEqual({});
   expect(await resolveBrowseCodexOverrides({ ...args, request: async () => ({ config: { mcp_servers: { browse: { command: "custom" } } } }) })).toEqual({});
   expect(await resolveBrowseCodexOverrides({ ...args, request: async () => { throw new Error("unavailable"); } })).toEqual({});
+  expect(await resolveBrowseCodexOverrides({ ...args, sharedServers: { browse: { command: "/opt/browse", args: ["mcp"] } } })).toEqual({});
+  expect(await resolveBrowseCodexOverrides({ ...args, sharedServers: { other: { command: "/usr/local/bin/browse" } } })).toEqual({});
+  expect(Object.keys(await resolveBrowseCodexOverrides({ ...args, sharedServers: { github: { command: "gh-mcp" } } }))).toContain("mcp_servers.browse.command");
   expect(buildCodexDeveloperInstructions({})).toBe(buildCodexDeveloperInstructions({ runtimeOptions: { providerBrowserBackend: "native" } }));
   expect(buildCodexDeveloperInstructions(common)).toContain("session_adopt");
 });

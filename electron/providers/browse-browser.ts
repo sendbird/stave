@@ -6,8 +6,8 @@ import { parseBrowseStatus, type BrowseConnectionStatus } from "../../src/lib/br
 import { isRecord } from "./codex-app-server-json";
 import type { CodexConfigOverrides } from "./codex-app-server-params";
 
-// Security review (CP-983) asks for notify-only updates: browse otherwise
-// installs new versions hourly. The relay inherits OPENCODE_BROWSER_* from the
+// Stave keeps browse on notify-only updates: browse otherwise installs new
+// versions hourly. The relay inherits OPENCODE_BROWSER_* from the
 // `browse mcp` process that starts it, so a relay already running keeps its
 // own setting; `browse update --mode notify` covers that case.
 export const BROWSE_MCP_ENV: Readonly<Record<string, string>> = Object.freeze({
@@ -47,9 +47,11 @@ export async function resolveBrowseCodexOverrides(args: {
   backend?: string;
   cwd: string;
   request: (method: string, params: unknown) => Promise<unknown>;
+  sharedServers?: unknown;
   resolveExecutable?: () => string | null;
 }): Promise<CodexConfigOverrides> {
   if (!args.requested || args.backend !== "browse") return {};
+  if (isRecord(args.sharedServers) && hasBrowseServer(args.sharedServers)) return {};
   // A failed config read must not overwrite a user's own server.
   try {
     const response = await args.request("config/read", { cwd: args.cwd });
