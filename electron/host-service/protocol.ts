@@ -1484,6 +1484,8 @@ export type AnyHostServiceMessage =
   | import("./shared-mcp-transport").SharedMcpHostResponse
   | import("../provider-accounts/host-gateway-credentials").HostGatewayCredentialRequest
   | import("../provider-accounts/host-gateway-credentials").HostGatewayCredentialResponse
+  | import("../shared/host-secret-env").HostSecretEnvRequest
+  | import("../shared/host-secret-env").HostSecretEnvResponse
   | AnyHostServiceRequestEnvelope
   | AnyHostServiceResponseEnvelope
   | AnyHostServiceEventEnvelope;

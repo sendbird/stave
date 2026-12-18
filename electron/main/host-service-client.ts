@@ -4,6 +4,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { getAppLocale } from "../../src/i18n/runtime";
 import { resolveHostGatewayCredential } from "./provider-gateway-credential";
 import { resolveHostGatewayCredentialRequest } from "./host-gateway-credentials";
+import { resolveHostSecretEnvRequest } from "./host-secret-env";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -272,6 +273,15 @@ class HostServiceClient {
           }
         })
         .catch(() => { /* The host's bounded wait handles a failed reply. */ });
+      return;
+    }
+    if (message.type === "secret-env-request") {
+      const child = this.child;
+      void resolveHostSecretEnvRequest(message).then((response) => {
+        if (response && child && this.child === child && !child.stdin.destroyed) {
+          child.stdin.write(serializeJsonFramedMessage(response).serialized, () => {});
+        }
+      }).catch(() => { /* The host's bounded wait handles a missing secret response. */ });
       return;
     }
     if (message.type === "gateway-credential-request") {

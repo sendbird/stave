@@ -1,6 +1,10 @@
 import path from "node:path";
 import type { SecretUpsertInput } from "../../../src/lib/secrets/secrets";
 import { SecretVault } from "./secret-vault";
+import {
+  getHostSecretEnvResolver,
+  type ResolvedSecretEnv,
+} from "../../shared/host-secret-env";
 
 const VAULT_FILENAME = "secrets.v1.json";
 
@@ -48,9 +52,25 @@ export async function revealSecret(id: string) {
 }
 
 /**
+ * Open the vault and resolve bound secret ids. MAIN-PROCESS ONLY: the vault
+ * needs Electron's `app` and `safeStorage`, which the host-service child
+ * (`ELECTRON_RUN_AS_NODE`) does not have. The host reaches this through the
+ * `secret-env-request` transport instead.
+ */
+export async function resolveSecretEnvForIds(
+  ids: readonly string[],
+): Promise<ResolvedSecretEnv> {
+  return getVault().resolveEnvForIds(ids);
+}
+
+/**
  * Resolve a task's bound secret ids to an environment map for provider shell
- * commands and supported MCP authentication. MAIN-PROCESS ONLY: this returns
- * plaintext values, so it must never reach preload or the renderer.
+ * commands and supported MCP authentication. Returns plaintext values, so the
+ * result must never reach preload or the renderer.
+ *
+ * Provider runtimes call this from the host-service child, where the vault
+ * cannot be opened; there it asks the main process through the resolver the
+ * host installs. In the main process it reads the vault directly.
  *
  * Returns an empty map on any resolution failure rather than throwing, so a
  * misconfigured or unavailable vault degrades to "no injected secrets" instead
@@ -67,7 +87,8 @@ export async function resolveBoundSecretEnv(args: {
     return {};
   }
   try {
-    const { env, skipped } = await getVault().resolveEnvForIds(ids);
+    const resolve = getHostSecretEnvResolver() ?? resolveSecretEnvForIds;
+    const { env, skipped } = await resolve(ids);
     const injectedNames = Object.keys(env);
     if (skipped.length > 0 || injectedNames.length > 0) {
       console.info(

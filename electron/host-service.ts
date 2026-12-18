@@ -30,6 +30,7 @@ import { readAgentHistory } from "./providers/agent-history";
 import { currentProviderAccountId, withRequestAccountScope } from "./provider-accounts/runtime-scope";
 import { withGatewayCredential } from "./provider-accounts/gateway-runtime";
 import { createHostGatewayCredentialBroker, setHostGatewayCredentialBroker, requestHostGatewayCredentials, type HostGatewayCredentialRequest } from "./provider-accounts/host-gateway-credentials";
+import { createHostSecretEnvBroker, setHostSecretEnvResolver, type HostSecretEnvRequest, type HostSecretEnvResponse } from "./shared/host-secret-env";
 import { realpathSync } from "node:fs";
 import { readPullRequestTemplate } from "./host-service/pull-request-template";
 import { workspaceExecutionGate } from "./shared/workspace-execution-gate";
@@ -280,6 +281,7 @@ const hostServiceStdout = claimHostServiceStdout();
 
 type HostServiceOutboundMessage =
   | HostGatewayCredentialRequest
+  | HostSecretEnvRequest
   | SharedMcpHostRequest
   | AnyHostServiceResponseEnvelope
   | {
@@ -322,7 +324,7 @@ let fatalHostServiceError: Error | null = null;
 let shutdownTriggered = false;
 
 function describeOutboundMessage(message: HostServiceOutboundMessage) {
-  if (message.type === "gateway-credential-request" || message.type === "shared-mcp-request") return message.type;
+  if (message.type === "gateway-credential-request" || message.type === "shared-mcp-request" || message.type === "secret-env-request") return message.type;
   if (message.type === "ready") {
     return "ready";
   }
@@ -335,6 +337,9 @@ function describeOutboundMessage(message: HostServiceOutboundMessage) {
 const isDevBuild = !!process.env.STAVE_DEV;
 const gatewayCredentialBroker = createHostGatewayCredentialBroker((request) => writeMessage(request));
 setHostGatewayCredentialBroker(gatewayCredentialBroker);
+// Provider runtimes here cannot open the vault; bound secrets come from main.
+const secretEnvBroker = createHostSecretEnvBroker((request) => writeMessage(request));
+setHostSecretEnvResolver((secretIds) => secretEnvBroker.resolve(secretIds));
 const sharedMcpBroker = createSharedMcpHostBroker((request) => writeMessage(request));
 setSharedMcpRegistryPorts({
   load: () => sharedMcpBroker.request(),
@@ -1608,6 +1613,7 @@ async function respondError(id: number, error: unknown) {
 async function shutdown() {
   gatewayCredentialBroker.close();
   sharedMcpBroker.close();
+  secretEnvBroker.close();
   setWorkspaceScriptEventListener(null);
   localMcpRuntime.setLocalMcpEventListener(null);
   automationRuntime.stop();
@@ -2729,7 +2735,7 @@ async function main() {
         continue;
       }
       void (async () => {
-        let request: AnyHostServiceRequestEnvelope | SharedMcpHostResponse | import("./provider-accounts/host-gateway-credentials").HostGatewayCredentialResponse;
+        let request: AnyHostServiceRequestEnvelope | SharedMcpHostResponse | import("./provider-accounts/host-gateway-credentials").HostGatewayCredentialResponse | HostSecretEnvResponse;
         try {
           request = JSON.parse(message) as typeof request;
         } catch {
@@ -2741,6 +2747,10 @@ async function main() {
         }
         if (request.type === "gateway-credential-response") {
           gatewayCredentialBroker.receive(request);
+          return;
+        }
+        if (request.type === "secret-env-response") {
+          secretEnvBroker.receive(request);
           return;
         }
         if (request.type !== "request") {

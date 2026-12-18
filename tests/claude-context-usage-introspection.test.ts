@@ -44,6 +44,7 @@ mock.module("../electron/provider-accounts/gateway-runtime", () => ({
   validateClaudeGatewayModel: (model?: string) => model,
 }));
 mock.module("../electron/main/browser/secret-service", () => ({
+  resolveSecretEnvForIds: async () => ({ env: {}, skipped: [] }),
   resolveBoundSecretEnv: async () => {
     secretResolveCalls += 1;
     throw new Error("introspection must not resolve bound secrets");
