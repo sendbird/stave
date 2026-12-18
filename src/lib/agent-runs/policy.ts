@@ -25,7 +25,7 @@ import { i18n } from "@/i18n/runtime";
  */
 import { resolveStageSignOff } from "@/lib/workflows/sign-off";
 import { unmetStageAcceptance } from "./acceptance";
-import { canFinishAfterReview, reReviewFeedback, reReviewStageIndex, workReviewSkipReason, type WorkReviewSkipReason } from "./review-finalization";
+import { reviewEntryReason, reviewNeedsVerification, canFinishAfterReview, reReviewFeedback, reReviewStageIndex, workReviewSkipReason, type WorkReviewSkipReason } from "./review-finalization";
 import type { SignOff } from "@/lib/workflows/schema";
 import {
   AGENT_RUN_LIMITS,
@@ -261,6 +261,11 @@ function attemptLimitDetail(error: AgentRunCommandError) {
   );
 }
 
+function completionBlock(aggregate: AgentRunAggregate, record: AgentRunStageRecord) {
+  return unmetStageAcceptance(aggregate, record) ??
+    (reviewNeedsVerification(aggregate) ? i18n.t("agentRuns:policy.reviewUnverified") : null);
+}
+
 /**
  * Completes the current stage, or marks it stuck once when the next stage has
  * no attempts left: entering that stage would otherwise throw on every tick.
@@ -269,7 +274,7 @@ function attemptLimitDetail(error: AgentRunCommandError) {
  * waits on it reads the result rather than a child nobody is watching.
  */
 function completeStage(aggregate: AgentRunAggregate, record: AgentRunStageRecord, observation: Pick<AgentRunObservation, "delegated">): AgentRunDecision {
-  const unmet = unmetStageAcceptance(aggregate, record);
+  const unmet = completionBlock(aggregate, record);
   if (unmet && observation.delegated) return { action: "stop", reason: "acceptance-unmet", detail: clampReason(unmet) };
   if (unmet) return record.status === "blocked" && record.blockReason === "acceptance-unmet" && record.detail === clampReason(unmet)
     ? { action: "idle" } : { action: "block", reason: "acceptance-unmet", detail: clampReason(unmet) };
@@ -965,7 +970,7 @@ export function applyAgentRunDecision(args: {
     }
     case "complete-stage": {
       const record = currentStageRecord(aggregate);
-      const unmet = unmetStageAcceptance(aggregate, record);
+      const unmet = completionBlock(aggregate, record);
       if (unmet) return applyAgentRunDecision({ aggregate, decision: { action: "block", reason: "acceptance-unmet", detail: unmet }, now });
       const completed: AgentRunStageRecord = {
         ...record,
@@ -991,7 +996,7 @@ export function applyAgentRunDecision(args: {
           const skipped = { ...enterStage({ aggregate: advanced, index: advanced.agentRun.currentStageIndex }), status: "skipped" as const,
             detail: i18n.t("agentRuns:policy.reviewPassed"), endedAt: timestamp };
           const finished = advanceAgentRun({ aggregate: advanced, completed: skipped, now });
-          return { ...finished, upserts: [completed, ...finished.upserts], events: [
+          return { ...finished, agentRun: { ...finished.agentRun, currentStageIndex: agentRun.currentStageIndex }, upserts: [completed, ...finished.upserts], events: [
             { kind: "stage-completed", idempotencyKey: null, detail: { stageId: record.stageId, attempt: record.attempt } },
             { kind: "stage-skipped", idempotencyKey: null, detail: { stageId: skipped.stageId, attempt: skipped.attempt, reason: "review-passed" } },
             ...finished.events,
@@ -1014,7 +1019,7 @@ export function applyAgentRunDecision(args: {
           };
           const repair = { ...enterStage({ aggregate: atRepair, index: reviewIndex + 1 }), status: "skipped" as const, detail, endedAt: timestamp };
           const finished = advanceAgentRun({ aggregate: atRepair, completed: repair, now });
-          return { ...finished, upserts: [completed, review, ...finished.upserts], events: [
+          return { ...finished, agentRun: { ...finished.agentRun, currentStageIndex: agentRun.currentStageIndex }, upserts: [completed, review, ...finished.upserts], events: [
             { kind: "stage-completed", idempotencyKey: null, detail: { stageId: record.stageId, attempt: record.attempt } },
             { kind: "stage-skipped", idempotencyKey: null, detail: { stageId: review.stageId, attempt: review.attempt, reason: skipWorkReview } },
             { kind: "stage-skipped", idempotencyKey: null, detail: { stageId: repair.stageId, attempt: repair.attempt, reason: skipWorkReview } },
@@ -1038,13 +1043,14 @@ export function applyAgentRunDecision(args: {
           now,
         });
       }
+      const reviewReason = reviewEntryReason(aggregate);
       return {
         ...change,
         events: [
           {
             kind: "stage-completed",
             idempotencyKey: null,
-            detail: { stageId: record.stageId, attempt: record.attempt },
+            detail: { stageId: record.stageId, attempt: record.attempt, ...(reviewReason ? { reviewReason } : {}) },
           },
           ...change.events,
         ],

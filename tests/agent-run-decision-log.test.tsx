@@ -84,3 +84,13 @@ describe("Agent Run decision log", () => {
     expect(quiet).not.toContain('data-testid="agent-run-decision-log"');
   });
 });
+
+test("the decision log explains review entry and ignores unknown reasons", () => {
+  const { agentRun } = agentRunFixture();
+  const entries = projectAgentRunDecisionLog({ agentRun, events: [
+    agentRunEvent("stage-completed", { reviewReason: "changes" }),
+    agentRunEvent("stage-completed", { reviewReason: "future" }),
+  ] });
+  expect(entries).toHaveLength(1);
+  expect(entries[0]).toMatchObject({ kind: "review", detail: "The changes include files that require review." });
+});

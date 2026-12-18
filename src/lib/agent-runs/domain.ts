@@ -485,6 +485,12 @@ export const StageFactsSchema = z
      */
     changedPaths: z.array(z.string().min(1).max(4096)).max(AGENT_RUN_LIMITS.facts.changedPaths).optional(),
     changedPathsTruncated: z.boolean().optional(),
+    // Host fingerprints at first dispatch. Keep the full changedPaths evidence for other consumers.
+    reviewBaseline: z.object({
+      documents: z.string().regex(/^[a-f0-9]{64}$/),
+      other: z.string().regex(/^[a-f0-9]{64}$/),
+    }).strict().nullable().optional(),
+    reviewScope: z.enum(["unchanged", "documents", "other", "unknown"]).optional(),
     /** Clean Work commit the host confirmed merged into the default branch. */
     mergedWorkCommit: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/).optional(),
     currentTurnId: IdSchema.optional(),

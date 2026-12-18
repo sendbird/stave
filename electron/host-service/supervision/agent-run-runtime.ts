@@ -315,6 +315,7 @@ export interface AgentRunRuntimeDependencies extends WorkspaceCheckDependencies,
   resolveAgentRunGrant: (agentRunKey: string) => AgentRunStageGrant | null;
   resolveWorkspacePath: (workspaceId: string) => Promise<string | null>;
   archiveReportArtifacts?: (args: { artifacts: import("../../../src/lib/agent-runs/artifacts").ReportArtifact[]; previousArtifacts: import("../../../src/lib/agent-runs/artifacts").ReportArtifact[]; workspaceId: string; agentRunId: string; taskId: string; turnId: string }) => Promise<import("./report-artifacts").ArchivedReportArtifacts>;
+  readReviewBaseline?: (cwd: string, startHead: string) => Promise<StageFacts["reviewBaseline"]>;
   readHeadSha: (cwd: string) => Promise<string | null>;
   readWorkspaceRevision?: (cwd: string) => Promise<import("../../../src/lib/agent-runs/verification-contract").WorkspaceRevision>;
   collectStageFacts: (args: {
@@ -322,6 +323,7 @@ export interface AgentRunRuntimeDependencies extends WorkspaceCheckDependencies,
     taskId: string;
     cwd: string | null;
     startHeadSha: string | null;
+    reviewBaseline?: StageFacts["reviewBaseline"];
     checkMergedCommit?: string;
     turnIds: ReadonlySet<string>;
     currentTurnId?: string;
@@ -1330,13 +1332,21 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
         taskId: agentRun.leadTaskId,
         cwd,
         startHeadSha: record.startHeadSha,
+        reviewBaseline: record.facts?.reviewBaseline,
         turnIds,
         currentTurnId: last.turnId,
       }));
       signal.throwIfAborted();
       // A plan older than the messages read keeps standing until a newer one.
       const previousPlan = record.facts?.plan;
-      facts = { ...facts, ...(record.facts?.workspaceCheckNotice ? { workspaceCheckNotice: record.facts.workspaceCheckNotice } : {}), ...(record.facts?.workspaceScripts ? { workspaceScripts: record.facts.workspaceScripts } : {}), currentTurnId: last.turnId, ...(!facts.plan && previousPlan ? { plan: previousPlan } : {}) };
+      facts = {
+        ...facts,
+        ...(record.facts?.reviewBaseline !== undefined ? { reviewBaseline: record.facts.reviewBaseline } : {}),
+        ...(record.facts?.workspaceCheckNotice ? { workspaceCheckNotice: record.facts.workspaceCheckNotice } : {}),
+        ...(record.facts?.workspaceScripts ? { workspaceScripts: record.facts.workspaceScripts } : {}),
+        currentTurnId: last.turnId,
+        ...(!facts.plan && previousPlan ? { plan: previousPlan } : {}),
+      };
     } catch (error) {
       if (signal.aborted) throw error;
       console.warn("[agent-runs] failed to collect stage facts", error, { agentRunId: agentRun.id });
@@ -1667,6 +1677,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
     // A cached catalog can reject a proposal; it never silently replaces a pinned/current model.
     let adaptive = !resetContinuation && resources ? selectAdaptiveRoute(resources.policy, aggregate, store.listEventsByKind(agentRun.id, ["resource-request", "resource-decision", "turn-linked"]), catalogModels) : null;
     preparationControllers.set(agentRun.id, controller);
+    let reviewBaseline: StageFacts["reviewBaseline"];
     let routed: AgentRunTurnRoute | null, startHeadSha = before.startHeadSha;
     let dispatchQuota = observed?.quota?.snapshot ?? null;
     let gatewayCredentials: import("../../provider-accounts/gateway-runtime").GatewayCredentials | undefined;
@@ -1707,7 +1718,13 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
         deps.prepareGatewayCredentials!({ accounts: runAccountOptions(agentRun, resources), signal: controller.signal }));
       if (!startHeadSha) startHeadSha = await prepareRunTurn(controller.signal, async () => {
         const cwd = await deps.resolveWorkspacePath(agentRun.workspaceId);
-        return cwd ? deps.readHeadSha(cwd).catch(() => null) : null;
+        const head = cwd ? await deps.readHeadSha(cwd).catch(() => null) : null;
+        const stage = agentRun.workflow.stages[agentRun.currentStageIndex];
+        if (cwd && head && !before.startedAt && before.attempt === 1 && deps.readReviewBaseline &&
+            (skippableWorkReviewStage(agentRun)?.useWorkReviewAssessment || (stage?.kind === "ai" && stage.skipIfReviewPassed))) {
+          reviewBaseline = await deps.readReviewBaseline(cwd, head).catch(() => null);
+        }
+        return head;
       });
       const snapshot = await prepareRunTurn(controller.signal, () => readSnapshot(agentRun));
       beforeDispatch?.();
@@ -1789,7 +1806,11 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
       ...change,
       upserts: change.upserts.map((record) =>
         record.stageId === before.stageId && record.attempt === before.attempt
-          ? { ...record, startHeadSha, ...(userReply ? { report: null, nudged: false } : {}) }
+          ? {
+              ...record, startHeadSha,
+              ...(reviewBaseline !== undefined ? { facts: { ...(record.facts ?? EMPTY_STAGE_FACTS), reviewBaseline } } : {}),
+              ...(userReply ? { report: null, nudged: false } : {}),
+            }
           : record,
       ),
       events: [

@@ -10,7 +10,7 @@ import type { AgentRun, AgentRunEvent } from "./domain";
 import { describeEventWaitEvent } from "./event-wait";
 import { AgentRunRouteSelectionSchema, type AgentRunRouteSelection } from "./route-observation";
 
-export type AgentRunDecisionKind = "route" | "resource" | "account" | "wait" | "retry";
+export type AgentRunDecisionKind = "route" | "resource" | "account" | "wait" | "retry" | "review";
 
 export interface AgentRunDecisionLogEntry {
   id: string;
@@ -36,6 +36,15 @@ const SOURCE_KEYS = {
   classifier_fallback: "agentRuns:decisionLog.sources.classifierFallback",
   adaptive: "agentRuns:decisionLog.sources.adaptive",
 } as const satisfies Record<AgentRunRouteSelection["source"], I18nKey>;
+
+const REVIEW_REASON_KEYS = {
+  workflow: "agentRuns:decisionLog.review.workflow",
+  missing: "agentRuns:decisionLog.review.missing",
+  requested: "agentRuns:decisionLog.review.requested",
+  revision: "agentRuns:decisionLog.review.revision",
+  changes: "agentRuns:decisionLog.review.changes",
+  requirements: "agentRuns:decisionLog.review.requirements",
+} as const satisfies Record<string, I18nKey>;
 
 const CHANGE_REASON_KEYS = {
   "capability-mismatch": "agentRuns:decisionLog.changeReasons.capabilityMismatch",
@@ -146,6 +155,14 @@ export function projectAgentRunDecisionLog(detail: { agentRun: AgentRun; events:
   const entries: AgentRunDecisionLogEntry[] = [];
   for (const event of events) {
     switch (event.kind) {
+      case "stage-completed": {
+        const key = lookup(REVIEW_REASON_KEYS, text(event.detail.reviewReason) ?? "");
+        if (key) entries.push({
+          id: event.id, kind: "review", at: event.createdAt,
+          text: i18n.t("agentRuns:decisionLog.review.title"), detail: i18n.t(key), note: null, attention: false,
+        });
+        break;
+      }
       case "turn-started":
         entries.push(describeRoute(agentRun, event));
         break;

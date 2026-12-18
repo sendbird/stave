@@ -76,7 +76,24 @@ default branch. For squash or rebase merges it can also confirm a merged
 GitHub PR from the same repository and branch to that default branch with
 the exact same head commit. A push, pending merge or later edit does not
 qualify. Work recommends review for other source, settings, agent instruction
-or behavior changes, explicit review requests and uncertain results.
+or behavior changes and explicit review requests. For routine research,
+name a specific risk that could reverse the conclusion and a way to test it
+before recommending review.
+
+At the start of Work and repair, Stave fingerprints existing changes separately
+for documents and other files. It compares staged entries, file modes and
+working bytes, including untracked files. Unchanged edits from before the stage
+do not trigger review. Changes between the starting and final commits still
+count. The 200-path report preview can be shorter than the verified scope.
+The host checks up to 1,024 dirty files and 8 MiB of dirty file contents.
+An incomplete fingerprint cannot establish that a change is low risk.
+
+The decision log explains why the run kept Review. A missing verdict or a
+pass that cannot be matched to the independent review and final workspace
+holds the standard Review stage for verification. Check the commit and
+retry Review. A request for changes still goes to repair. The run list shows
+the last stage that ran, and the timeline retains skipped stages.
+
 Stave keeps Review if the assessment is missing, the workspace revision no
 longer matches, or required checks or sign-offs remain. After an independent review passes
 on the final revision, Stave skips the repair if no required checks or
