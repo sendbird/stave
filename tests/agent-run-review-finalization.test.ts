@@ -36,7 +36,7 @@ test("a successful independent review skips only its empty final repair and reco
   const decision = decide(aggregate);
   expect(decision).toEqual({ action: "complete-stage", next: "finish", skipReviewFix: true });
   const change = applyAgentRunDecision({ aggregate, decision, now: AGENT_RUN_NOW });
-  expect(change.agentRun).toMatchObject({ state: "completed", currentStageIndex: 2, turnCount: aggregate.agentRun.turnCount });
+  expect(change.agentRun).toMatchObject({ state: "completed", currentStageIndex: 1, turnCount: aggregate.agentRun.turnCount });
   expect(change.upserts.map(({ stageId, status }) => ({ stageId, status }))).toEqual([
     { stageId: "review", status: "completed" }, { stageId: "fix-review", status: "skipped" },
   ]);
@@ -60,14 +60,14 @@ test.each(["missing-verdict", "findings", "changed-workspace", "unknown-workspac
   expect(decide(aggregate)).not.toHaveProperty("skipReviewFix");
 });
 
-test("a legacy pinned review report without delegation proof keeps its summary and follows the normal fix stage", () => {
+test("a legacy pinned review report without delegation proof keeps its summary and waits for verification", () => {
   const aggregate = reviewed();
   const record = aggregate.stages[1]!;
   if (record.report?.outcome !== "complete") throw new Error("Expected report");
   delete record.report.independentReview;
   expect(describeStageReportReceipt(aggregate)).not.toContain("Latest independent review report");
   expect(describeStageReportReceipt(aggregate)).not.toContain("Write a final reply");
-  expect(decide(aggregate)).toEqual({ action: "complete-stage", next: "start" });
+  expect(decide(aggregate)).toMatchObject({ action: "block", reason: "acceptance-unmet" });
   record.status = "completed";
   const summary = describeAgentRunResult(agentRunDetail(aggregate), AGENT_RUN_NOW.getTime()).summaries.find(({ stageId }) => stageId === "review");
   expect(summary).toMatchObject({ text: record.report.summary, reviewVerdict: undefined });
@@ -287,7 +287,7 @@ test("work that changed no files finishes without its review and repair, and rec
   const decision = decide(aggregate);
   expect(decision).toEqual({ action: "complete-stage", next: "finish", skipWorkReview: "work-assessment" });
   const change = applyAgentRunDecision({ aggregate, decision, now: AGENT_RUN_NOW });
-  expect(change.agentRun).toMatchObject({ state: "completed", currentStageIndex: 2, turnCount: aggregate.agentRun.turnCount });
+  expect(change.agentRun).toMatchObject({ state: "completed", currentStageIndex: 0, turnCount: aggregate.agentRun.turnCount });
   expect(change.upserts.map(({ stageId, status }) => ({ stageId, status }))).toEqual([
     { stageId: "work", status: "completed" }, { stageId: "review", status: "skipped" }, { stageId: "fix-review", status: "skipped" },
   ]);
@@ -376,4 +376,16 @@ test("a decision to skip the review is re-checked when applied: work changed sin
   expect(change.upserts.map(({ stageId, status }) => ({ stageId, status }))).toEqual([
     { stageId: "work", status: "completed" }, { stageId: "review", status: "pending" },
   ]);
+});
+
+test("unchanged pre-existing paths alone do not send a fix back to review", () => {
+  const aggregate = repaired(null);
+  const facts = aggregate.stages[2]!.facts!;
+  facts.changedPaths = ["existing.ts"];
+  facts.changedPathsTruncated = true;
+  facts.workspaceRevision = reviewedRevision;
+  facts.reviewScope = "unchanged";
+  expect(decide(aggregate)).toEqual({ action: "complete-stage", next: "finish" });
+  facts.workspaceRevision = fixedRevision;
+  expect(decide(aggregate)).toHaveProperty("reReview", true);
 });

@@ -55,6 +55,7 @@ export function reReviewStageIndex(aggregate: AgentRunAggregate): number | null 
   const latest = reviews.at(-1);
   if (reviews.length >= MAX_REVIEW_ROUNDS || latest?.report?.outcome !== "complete" || latest.report.reviewVerdict !== "changes-requested") return null;
   const facts = currentStageRecord(aggregate).facts;
+  if (facts?.reviewScope === "unchanged" && revisionsMatch(latest.report.workspaceRevision, facts.workspaceRevision)) return null;
   const changed = facts?.changedPathsTruncated === true || (facts?.changedPaths?.length ?? 0) > 0 ||
     (facts?.workspaceRevision?.status === "known" && latest.report.workspaceRevision?.status === "known" &&
       !revisionsMatch(latest.report.workspaceRevision, facts.workspaceRevision));
@@ -105,6 +106,9 @@ export function describeStageReportReceipt(aggregate: AgentRunAggregate): string
     lines.push("No completed pinned reviewer delegation matches the reported revision and verdict.");
   }
   const workReview = skippableWorkReviewStage(agentRun);
+  if (workReview?.useWorkReviewAssessment && current.report?.outcome === "complete" && !current.report.reviewAssessment) {
+    lines.push("Work is missing reviewAssessment. Resubmit this report now with a review or skip recommendation and reason. Without it the host keeps Review.");
+  }
   const skipReason = workReview?.useWorkReviewAssessment ? workReviewSkipReason(aggregate) : null;
   // Merge evidence arrives at turn end. Give the user the result even if there is no later turn.
   if (!skipReason && workMergeCandidate(aggregate)) {
@@ -113,7 +117,7 @@ export function describeStageReportReceipt(aggregate: AgentRunAggregate): string
   }
   const mayFinishAfterWork = workReview?.useWorkReviewAssessment
     ? current.report?.outcome === "complete" && current.report.reviewAssessment?.recommendation === "skip"
-      && (!current.facts || skipReason !== null)
+      && (!current.facts?.workspaceRevision || skipReason !== null)
     : workReview?.skipIfWorkUnchanged;
   // There may be no later AI turn, even when the workflow lists more stages.
   if (agentRun.workflow.stages.slice(agentRun.currentStageIndex + 1).every((next) => next.kind === "action") ||
@@ -148,6 +152,14 @@ export function reReviewFeedback(aggregate: AgentRunAggregate): string {
   ].filter(Boolean).join(" ");
 }
 
+/** The built-in repair has nothing to fix when the review itself is unverified. */
+export function reviewNeedsVerification(aggregate: AgentRunAggregate): boolean {
+  if (!mayFinishAfterReview(aggregate.agentRun)) return false;
+  const { report, facts } = currentStageRecord(aggregate);
+  return report?.outcome === "complete" && report.reviewVerdict !== "changes-requested" &&
+    (!matchingIndependentReview(report) || !revisionsMatch(report.workspaceRevision, facts?.workspaceRevision));
+}
+
 /** A successful review can finish only when the final repair stage has no work or checks left. */
 export function canFinishAfterReview(aggregate: AgentRunAggregate): boolean {
   if (!mayFinishAfterReview(aggregate.agentRun)) return false;
@@ -175,7 +187,8 @@ export function workReviewSkipReason(aggregate: AgentRunAggregate): WorkReviewSk
   const record = currentStageRecord(aggregate);
   const facts = record.facts;
   if (record.report?.outcome !== "complete" || !record.startHeadSha ||
-      !facts?.changedPaths || facts.changedPathsTruncated ||
+      !facts?.changedPaths || facts.reviewScope === "unknown" ||
+      (facts.changedPathsTruncated && !facts.reviewScope) ||
       !revisionsMatch(record.report.workspaceRevision, facts.workspaceRevision) ||
       unmetInheritedWorkspaceChecks(aggregate, record) !== null ||
       collectAcceptanceCriteria(aggregate, true).some((criterion) => criterion.required !== false && criterion.status !== "met")) return null;
@@ -184,7 +197,9 @@ export function workReviewSkipReason(aggregate: AgentRunAggregate): WorkReviewSk
     const merged = facts.mergedWorkCommit;
     if (merged && facts.workspaceRevision?.status === "known" && facts.workspaceRevision.cleanCommit === merged &&
         workMergeCandidate(aggregate) === merged) return "work-merged";
-    return facts.changedPaths.every(isReviewOptionalDocument) ? "work-assessment" : null;
+    const optional = facts.reviewScope ? facts.reviewScope === "unchanged" || facts.reviewScope === "documents"
+      : facts.changedPaths.every(isReviewOptionalDocument);
+    return optional ? "work-assessment" : null;
   }
   return review.skipIfWorkUnchanged && facts.changedPaths.length === 0 ? "work-unchanged" : null;
 }
@@ -203,4 +218,21 @@ export function skippableWorkReviewStage(agentRun: Pick<AgentRun, "workflow" | "
       repair?.kind !== "ai" || !repair.skipIfReviewPassed || repair.agentConfigId ||
       [review, repair].some((stage) => stage.acceptanceCriteria?.some((criterion) => criterion.required !== false))) return null;
   return review;
+}
+
+/** Record the gate that kept Review, without copying report text into the event log. */
+export function reviewEntryReason(aggregate: AgentRunAggregate) {
+  const { agentRun } = aggregate;
+  const next = agentRun.workflow.stages[agentRun.currentStageIndex + 1];
+  if (!isPinnedReviewerStage(next)) return;
+  if (!next.useWorkReviewAssessment) return "workflow";
+  const { report, facts, startHeadSha } = currentStageRecord(aggregate);
+  if (report?.outcome !== "complete" || !report.reviewAssessment) return "missing";
+  if (report.reviewAssessment.recommendation === "review") return "requested";
+  if (!startHeadSha || !facts?.changedPaths || facts.reviewScope === "unknown" ||
+      (facts.changedPathsTruncated && !facts.reviewScope) || !revisionsMatch(report.workspaceRevision, facts.workspaceRevision)) return "revision";
+  if (facts.reviewScope === "other" || (!facts.reviewScope && !facts.changedPaths.every(isReviewOptionalDocument))) {
+    if (!facts.mergedWorkCommit) return "changes";
+  }
+  return "requirements";
 }

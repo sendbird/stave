@@ -23,7 +23,7 @@ import { hostAgents } from "./assign-host";
 import { createAgentRunRouter } from "./agent-run-route-host";
 import type { AgentConfig } from "../../../src/lib/agents/schema";
 import { classifyUtilityRoute } from "../../providers/utility-inference";
-import { readWorkspaceRevision } from "./workspace-revision";
+import { readReviewBaseline, readWorkspaceRevision } from "./workspace-revision";
 import { observeWorkspaceScript } from "./workspace-script-verification";
 import { workspaceScriptDefinitionHash } from "./workspace-script-definition";
 import type { AgentRunChangedEvent } from "../../../src/lib/agent-runs/api";
@@ -215,10 +215,12 @@ export function createHostAgentRunRuntime(args: {
     resolveWorkspacePath,
     readHeadSha: (cwd) => readHeadSha({ cwd, run: runCommandArgs }),
     readWorkspaceRevision,
+    readReviewBaseline,
     collectStageFacts: async (factArgs) =>
       collectStageFacts({
         cwd: factArgs.cwd,
         startHeadSha: factArgs.startHeadSha,
+        reviewBaseline: factArgs.reviewBaseline,
         checkMergedCommit: factArgs.checkMergedCommit,
         turnIds: factArgs.turnIds,
         currentTurnId: factArgs.currentTurnId,

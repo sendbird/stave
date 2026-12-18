@@ -1,6 +1,6 @@
 import { i18n, useTranslation } from "@/i18n";
 import { useMemo, useState } from "react";
-import { BellRing, History, RotateCcw, Route, SlidersHorizontal, UserRoundCog, type LucideIcon } from "lucide-react";
+import { SearchCheck, BellRing, History, RotateCcw, Route, SlidersHorizontal, UserRoundCog, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/aui/components/Button";
 import { sx } from "@/components/aui/utils/stylex";
 import { formatTime } from "@/i18n/format";
@@ -17,6 +17,7 @@ const KIND_ICONS: Record<AgentRunDecisionKind, LucideIcon> = {
   account: UserRoundCog,
   wait: BellRing,
   retry: RotateCcw,
+  review: SearchCheck,
 };
 
 const formatClock = (iso: string) => formatTime(new Date(iso), { hour: "2-digit", minute: "2-digit" });

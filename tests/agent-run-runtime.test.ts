@@ -38,7 +38,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
-import { readWorkspaceRevision } from "../electron/host-service/supervision/workspace-revision";
+import { readReviewBaseline, readWorkspaceRevision } from "../electron/host-service/supervision/workspace-revision";
 import { collectStageFacts, readHeadSha } from "../electron/host-service/supervision/stage-facts";
 import { observeWorkspaceScript } from "../electron/host-service/supervision/workspace-script-verification";
 import { createAgentRunActionExecutor, type AgentRunScmPort } from "../electron/host-service/supervision/agent-run-actions";
@@ -207,7 +207,7 @@ function createHarness(options: {
     isReportingAvailable: async () => reportingAvailable,
     resolveAgentRunGrant: (key) => grants.get(key) ?? null,
     resolveWorkspacePath: async () => options.workspacePath ?? "/tmp/repo-ws",
-    ...(options.workspacePath ? { readWorkspaceRevision } : {}),
+    ...(options.workspacePath ? { readWorkspaceRevision, readReviewBaseline } : {}),
     readHeadSha: async () => "abc1234",
     collectStageFacts: async (args) => {
       factCalls.push(args);
@@ -406,8 +406,9 @@ test.each(["valid", "changed-after-report", "changed-before-report", "missing-de
   h.endTurn("turn-2");
   await h.tick();
   expect(h.aggregate(id).agentRun.state).toBe(variant === "valid" ? "completed" : "running");
-  expect(h.current(id).status).toBe(variant === "valid" ? "skipped" : "running");
-  expect(h.runCalls).toHaveLength(variant === "valid" ? 2 : 3);
+  expect(h.current(id)).toMatchObject({ stageId: "review", status: variant === "valid" ? "completed" : "blocked" });
+  await h.tick();
+  expect(h.runCalls).toHaveLength(2);
   if (proven) expect(receipt.note).toContain(`passed; pinned commit: ${reviewedCommit}`);
   else expect(receipt.note).not.toContain("Latest independent review report");
 });
@@ -423,7 +424,8 @@ test.each(["skip", "review", "missing", "edited-after-report"] as const)("unchan
     recommendation: variant === "review" ? "review" : "skip",
     reason: variant === "review" ? "The conclusions need independent scrutiny." : "Verified the answer against the source.",
   };
-  await h.runtime.reportStage({ agentRunKey: "key-turn-1", report: { ...COMPLETE, reviewAssessment } });
+  const receipt = await h.runtime.reportStage({ agentRunKey: "key-turn-1", report: { ...COMPLETE, reviewAssessment } });
+  if (!reviewAssessment) expect(receipt.note).toContain("Resubmit this report");
   expect(h.current(id).report).toMatchObject({ workspaceRevision: { status: "known", revision: "answered" } });
   if (reviewAssessment) expect(h.current(id).report).toMatchObject({ reviewAssessment });
   if (variant === "edited-after-report") revision = "edited-after-report";
@@ -431,6 +433,8 @@ test.each(["skip", "review", "missing", "edited-after-report"] as const)("unchan
   h.endTurn("turn-1");
   await h.tick();
   const skipped = variant === "skip";
+  const event = h.store.listEventsByKind(id, ["stage-completed"])[0]!;
+  expect(event.detail.reviewReason).toBe(skipped ? undefined : variant === "review" ? "requested" : variant === "missing" ? "missing" : "revision");
   expect(h.aggregate(id).agentRun.state).toBe(skipped ? "completed" : "running");
   // The store lists records in its own order; the set is what matters.
   expect(h.aggregate(id).stages.map(({ stageId, status }) => `${stageId}:${status}`).sort()).toEqual(skipped
@@ -440,6 +444,14 @@ test.each(["skip", "review", "missing", "edited-after-report"] as const)("unchan
 });
 
 test.each([
+  ["existing changes", "skip", true],
+  ["existing changes edited", "skip", false],
+  ["existing changes staged", "skip", false],
+  ["existing changes removed", "skip", false],
+  ["existing changes committed", "skip", false],
+  ["many documents", "skip", true],
+  ["many documents plus code", "skip", false],
+  ["unreadable baseline", "skip", false],
   ["documentation", "skip", true],
   ["uncommitted proposal", "skip", true],
   ["plan and preview", "skip", true],
@@ -468,8 +480,16 @@ test.each([
     write(".gitignore", ".stave/\n");
     git("add", ".");
     git("commit", "-qm", "seed");
+    if (variant === "unreadable baseline") write("large.ts", "x".repeat(9 * 1024 * 1024));
+    if (variant.startsWith("existing changes")) {
+      for (let i = 0; i < 205; i++) write(`old-${i}.ts`, "old");
+      write("app.ts", "staged");
+      git("add", "app.ts");
+      write("app.ts", "dirty");
+    }
     const workflow = buildAgentRunWorkflow({ agent: { name: "Lead", permission: "auto" }, now: new Date(START) });
     const id = await startedAgentRun(h, startInput({ workflow }));
+    if (variant === "unreadable baseline") rmSync(join(cwd, "large.ts"));
     if (variant === "plan and preview") {
       mkdirSync(join(cwd, ".stave/context/plans"), { recursive: true });
       mkdirSync(join(cwd, ".stave/scratch"), { recursive: true });
@@ -488,6 +508,16 @@ test.each([
       write("docs/preview.html", "<h1>Prototype</h1>");
     } else {
       write("docs/proposal.md", "# Proposal");
+      if (variant === "many documents plus code") write("zzz.ts", "changed");
+      if (variant.startsWith("many documents")) for (let i = 0; i < 201; i++) write(`docs/${i}.md`, "doc");
+      if (variant === "existing changes edited") write("old-99.ts", "new");
+      if (variant === "existing changes removed") rmSync(join(cwd, "old-99.ts"));
+      if (variant === "existing changes committed") git("commit", "-qm", "commit staged work");
+      if (variant === "existing changes staged") {
+        write("app.ts", "different");
+        git("add", "app.ts");
+        write("app.ts", "dirty");
+      }
       if (variant === "documentation") {
         git("add", "docs/proposal.md");
         git("commit", "-qm", "write proposal");
@@ -586,17 +616,22 @@ test.each(["merged", "squashed", "later commit", "dirty", "edited after report",
 );
 
 test.each(["changes-requested", "passed"] as const)("results classify a run by its review stage's verdict (%s) with no re-review event", async (verdict) => {
-  const h = createHarness();
+  const revision = { status: "known" as const, revision: "reviewed", cleanCommit: "a".repeat(40) };
+  const h = createHarness({ extra: {
+    readWorkspaceRevision: async () => revision,
+    readIndependentReview: () => ({ delegationId: "review", executionId: "attempt", revision, verdict }),
+  } });
   const workflow = buildAgentRunWorkflow({ agent: { name: "Supervisor", permission: "auto" }, now: new Date(START) });
   const id = await startedAgentRun(h, startInput({ workflow }));
   await h.runtime.reportStage({ agentRunKey: "key-turn-1", report: COMPLETE });
   h.endTurn("turn-1"); await h.tick();
   await h.runtime.reportStage({ agentRunKey: "key-turn-2", report: { ...COMPLETE, reviewVerdict: verdict } });
-  h.setFacts({ ...EMPTY_STAGE_FACTS });
+  h.setFacts({ ...EMPTY_STAGE_FACTS, workspaceRevision: revision });
   h.endTurn("turn-2"); await h.tick();
-  // The fix stage changed no files, so the run ends without a re-review event.
-  await h.runtime.reportStage({ agentRunKey: "key-turn-3", report: COMPLETE });
-  h.endTurn("turn-3"); await h.tick();
+  if (verdict === "changes-requested") {
+    await h.runtime.reportStage({ agentRunKey: "key-turn-3", report: COMPLETE });
+    h.endTurn("turn-3"); await h.tick();
+  }
   expect(h.aggregate(id).agentRun.state).toBe("completed");
   expect(h.store.listEventsByKind(id, ["changes-requested"])).toHaveLength(0);
   const { summary, runs } = await h.runtime.getInsights({ days: 3650 });
@@ -655,7 +690,7 @@ test("failed fact collection cannot reuse an earlier workspace snapshot to skip 
   fail = true;
   h.endTurn("turn-2"); await h.tick();
   expect(h.aggregate(id).agentRun.state).toBe("running");
-  expect(h.current(id).stageId).toBe("fix-review");
+  expect(h.current(id)).toMatchObject({ stageId: "review", status: "blocked" });
   expect(h.aggregate(id).stages.find((stage) => stage.stageId === "review")?.facts?.workspaceRevision).toMatchObject({ status: "unknown" });
 });
 

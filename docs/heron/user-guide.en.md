@@ -536,6 +536,8 @@ Fix | Fixes what the review found. A fix that changed files goes back to Review 
 @caption Source and settings changes get reviewed unless Stave confirms they already merged into the default branch. Verified low-risk answers, docs and previews can also finish in Work.
 ```
 
+Under **When behavior changes**, verified answers and routine research can finish in Work. Existing edits left untouched do not trigger a review. The decision log shows why Review is required. If Stave cannot verify a passing verdict against the final workspace, check the commit and retry Review. The run list shows the last stage that ran.
+
 New assignments select up to eight in-turn agents in the configured order. Editing a worker’s behavior or archiving it removes it from later turns. Reassign to use a new version. Unless you choose another workspace, Shipper validates the current workspace, opens a draft PR and watches CI. Request review readiness and auto-merge separately.
 
 Implementer, Lead, Supervisor, Debugger and UI Polisher each own a single Work

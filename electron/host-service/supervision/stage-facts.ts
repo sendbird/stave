@@ -19,7 +19,7 @@ import { isReviewOptionalDocument } from "../../../src/lib/agent-runs/review-fin
 import type { AgentRunWorkspaceState } from "../../../src/lib/agent-runs/report";
 import { parseGitRemoteRepository } from "../git-remote-repository";
 import type { ScmCommandRunner } from "../scm-runtime";
-import { readWorkspaceRevision } from "./workspace-revision";
+import { readReviewRevision } from "./workspace-revision";
 
 const GIT_TIMEOUT_MS = 15_000;
 const SHA_PATTERN = /^[0-9a-f]{7,64}$/i;
@@ -112,10 +112,31 @@ async function mergedIntoDefault(run: ScmCommandRunner, cwd: string, commit: str
     pr.baseRefName === ref.slice(prefix.length) && pr.headRefOid === commit;
 }
 
+/** Bind committed changes to the very HEAD used by the final fingerprint.
+ * Never subtract committed paths, even when their worktree bytes look unchanged.
+ */
+async function reviewScopeSince(
+  run: ScmCommandRunner, cwd: string, start: string, head: string,
+  baseline: NonNullable<StageFacts["reviewBaseline"]>, current: NonNullable<StageFacts["reviewBaseline"]>,
+): Promise<StageFacts["reviewScope"]> {
+  if (baseline.other !== current.other) return "other";
+  let documents = baseline.documents !== current.documents;
+  if (head !== start) {
+    if (!SHA_PATTERN.test(start) || !SHA_PATTERN.test(head)) return "unknown";
+    const result = await git(run, cwd, ["diff", "--name-only", "--no-renames", "--no-relative", "--ignore-submodules=none", "-z", start, head, "--"]);
+    if (!result.ok || result.stdoutTruncated || result.stdout.includes("\uFFFD")) return "unknown";
+    const paths = completePaths(result);
+    if (!paths.every(isReviewOptionalDocument)) return "other";
+    documents ||= paths.length > 0;
+  }
+  return documents ? "documents" : "unchanged";
+}
+
 /** Facts for one stage attempt from the turns it ran. */
 export async function collectStageFacts(args: {
   cwd: string | null;
   startHeadSha: string | null;
+  reviewBaseline?: StageFacts["reviewBaseline"];
   checkMergedCommit?: string;
   turnIds: ReadonlySet<string>;
   currentTurnId?: string;
@@ -135,8 +156,13 @@ export async function collectStageFacts(args: {
   const merged = args.cwd && commit && commit !== args.startHeadSha && changed && !changed.truncated &&
     !changed.paths.every(isReviewOptionalDocument) &&
     await mergedIntoDefault(args.run, args.cwd, commit).catch(() => false);
-  const workspaceRevision = args.cwd ? await readWorkspaceRevision(args.cwd) : { status: "unknown" as const, reason: "unavailable" as const };
+  const { workspaceRevision, snapshot } = args.cwd ? await readReviewRevision(args.cwd)
+    : { workspaceRevision: { status: "unknown" as const, reason: "unavailable" as const }, snapshot: undefined };
+  const reviewScope = args.reviewBaseline && args.cwd && args.startHeadSha && snapshot && changed && workspaceRevision.status === "known"
+    ? await reviewScopeSince(args.run, args.cwd, args.startHeadSha, snapshot.head, args.reviewBaseline, snapshot.baseline)
+    : args.reviewBaseline !== undefined ? "unknown" : undefined;
   return {
+    ...(reviewScope ? { reviewScope } : {}),
     ...extractStageFacts({ messages: args.messages, turnIds: args.turnIds, currentTurnId: args.currentTurnId, diff }),
     ...(changed ? { changedPaths: changed.paths, ...(changed.truncated ? { changedPathsTruncated: true } : {}) } : {}),
     ...(merged && workspaceRevision.status === "known" && workspaceRevision.cleanCommit === commit ? { mergedWorkCommit: commit } : {}),
