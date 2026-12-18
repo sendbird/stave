@@ -212,6 +212,18 @@ describe("getScmGraph", () => {
     expect(result.worktreePathsAvailable).toBe(true);
   });
 
+  test("walks only labelled refs for the default all scope", async () => {
+    const { calls, runCommand } = createRunner(graphCommandResponse);
+
+    await getScmGraph({ cwd: "/tmp/project", limit: 1 }, { runCommand });
+
+    const logArgs = calls.find((call) => call.commandArgs[0] === "log")?.commandArgs ?? [];
+    expect(logArgs).toEqual(
+      expect.arrayContaining(["--branches", "--remotes", "--tags", "HEAD"]),
+    );
+    expect(logArgs).not.toContain("--all");
+  });
+
   test("skips mutable repository state when loading another history page", async () => {
     const { calls, runCommand } = createRunner(graphCommandResponse);
 

@@ -218,6 +218,23 @@ try {
       assert.equal(readFileSync(path.join(root, "nested", "empty", "draft.txt"), "utf8"), "draft\n");
       break;
     }
+    case "capture-ignored-stave": {
+      // A repository that ignores `.stave/` must still be captured; an exclude
+      // pathspec naming the ignored directory used to fail the whole `git add`.
+      writeFileSync(path.join(root, ".gitignore"), "*.log\n*.sqlite*\n.stave/\n");
+      git("worktree", "add", "-q", path.join(root, ".stave", "workspaces", "feature"), "-b", "feature");
+      writeFileSync(path.join(root, ".stave", "workspaces", "feature", "feature.txt"), "worktree file\n");
+      writeFileSync(path.join(root, "tracked.txt"), "before turn\n");
+      const row = await service.capture(owner, "turn-1");
+      assert.ok(row, "a workspace that ignores .stave records a snapshot");
+      const files = git("ls-tree", "-r", "--name-only", row!.snapshotId).split("\n");
+      assert.equal(files.some(file => file.startsWith(".stave/")), false);
+      writeFileSync(path.join(root, "tracked.txt"), "after turn\n");
+      assert.equal((await service.restore({ ...owner, turnId: "turn-1" })).ok, true);
+      assert.equal(readFileSync(path.join(root, "tracked.txt"), "utf8"), "before turn\n");
+      assert.equal(readFileSync(path.join(root, ".stave", "workspaces", "feature", "feature.txt"), "utf8"), "worktree file\n");
+      break;
+    }
     case "capture-merge-conflict": {
       git("switch", "-q", "-c", "other");
       writeFileSync(path.join(root, "tracked.txt"), "other side\n");
