@@ -448,6 +448,7 @@ const fakeChildren: FakeChild[] = [];
 const tempDirectories: string[] = [];
 
 mock.module("../electron/main/browser/secret-service", () => ({
+  resolveSecretEnvForIds: async () => ({ env: {}, skipped: [] }),
   resolveBoundSecretEnv: async () => {
     resolvedSecretRequestCount += 1;
     return { ...nextBoundSecretEnv };

@@ -153,6 +153,7 @@ let userData = "";
 const previousUserData = process.env.STAVE_USER_DATA_PATH;
 
 mock.module("../electron/main/browser/secret-service", () => ({
+  resolveSecretEnvForIds: async () => ({ env: {}, skipped: [] }),
   resolveBoundSecretEnv: async () => ({}),
 }));
 mock.module("node:child_process", () => ({
