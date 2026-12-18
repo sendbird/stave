@@ -2,6 +2,7 @@ import type { SharedMcpRuntimeEntry } from "../main/browser/shared-mcp-vault";
 import type { CodexConfigOverrides, CodexConfigOverrideValue } from "./codex-app-server-params";
 import { readCodexConfiguredMcpNames } from "./codex-mcp-config-management";
 import { selectSharedMcpServers } from "./shared-mcp-runtime";
+import { buildBrowseBrowserInstructions } from "../../src/lib/provider-browser";
 import { currentProviderAccountId } from "../provider-accounts/runtime-scope";
 import { REPLY_LANGUAGE_RULE } from "../../src/lib/supervision/reply-language";
 import { REPLY_SCREENSHOT_INSTRUCTION } from "../../src/lib/tool-images/tool-images";
@@ -202,7 +203,7 @@ export function buildCodexDeveloperInstructions(args: {
   if (agentInstructions) {
     parts.push(agentInstructions);
   }
-  parts.push(CODEX_STAVE_NATIVE_BROWSER_INSTRUCTIONS);
+  parts.push(args.runtimeOptions?.providerBrowserBackend === "browse" ? buildBrowseBrowserInstructions("codex") : CODEX_STAVE_NATIVE_BROWSER_INSTRUCTIONS);
   if (!args.secondaryReadOnly && args.mcpDelegationPrompt) parts.push(args.mcpDelegationPrompt);
   if (args.hasStaveLocalMcp) {
     parts.push(CODEX_STAVE_LENS_INSTRUCTIONS);

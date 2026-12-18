@@ -6,6 +6,7 @@
  *
  * Used by: `claude-sdk-runtime.ts`.
  */
+import { buildBrowseBrowserInstructions } from "../../src/lib/provider-browser";
 import { currentMcpDelegationPrompt } from "../provider-accounts/mcp-delegation";
 import { currentProviderAccountId } from "../provider-accounts/runtime-scope";
 import {
@@ -53,6 +54,8 @@ export function buildClaudeSystemPrompt(args: {
    * is included only then, because its tools do not otherwise exist.
    */
   hasStaveLocalMcp?: boolean;
+  /** The `@web` connection the browser policy block describes. */
+  providerBrowserBackend?: "native" | "browse";
   /**
    * A read-only secondary or tool-less turn: it cannot write files, so the
    * scratch folder instruction is left out. Matches the Codex adapter.
@@ -96,7 +99,7 @@ export function buildClaudeSystemPrompt(args: {
   // than only on `@web` turns: the model needs to know *not* to reach for
   // Chrome — and not to substitute Lens or desktop control for it — on the
   // turns where the browser is deliberately off.
-  staticParts.push(CLAUDE_STAVE_NATIVE_BROWSER_INSTRUCTIONS);
+  staticParts.push(args.providerBrowserBackend === "browse" ? buildBrowseBrowserInstructions("claude-code") : CLAUDE_STAVE_NATIVE_BROWSER_INSTRUCTIONS);
   if (args.hasStaveLocalMcp) {
     staticParts.push(CLAUDE_STAVE_LENS_INSTRUCTIONS);
   }

@@ -77,6 +77,7 @@ export const RuntimeOptionsObjectSchema = z
     claudeEnableFileCheckpointing: z.boolean().optional(),
     claudeForkSession: z.boolean().optional(),
     claudeStrictMcpConfig: z.boolean().optional(),
+    providerBrowserBackend: z.enum(["native", "browse"]).optional(),
     providerBrowserAutoFallback: z.boolean().optional(),
     providerBrowserAutoArm: z.boolean().optional(),
     providerBrowserAlwaysOn: z.boolean().optional(),
@@ -94,9 +95,7 @@ export const RuntimeOptionsObjectSchema = z
     claudePluginMode: z
       .union([z.literal("off"), z.literal("claude-config"), z.literal("all")])
       .optional(),
-    claudePluginOverrides: z
-      .record(z.string().min(1).max(200), z.boolean())
-      .optional(),
+    claudePluginOverrides: z.record(z.string().min(1).max(200), z.boolean()).optional(),
     claudeAgentName: z.string().max(200).optional(),
     claudeFallbackModel: z.string().max(500).optional(),
     claudeResumeSessionId: z.string().max(200).optional(),

@@ -278,3 +278,29 @@ describe("provider browser automatic fallback", () => {
     ).toBe(true);
   });
 });
+
+test("browse never inherits native Chrome automatic approval", async () => {
+  const { isBrowseMcpToolName, resolveProviderBrowserBackend, buildBrowseBrowserInstructions } = await import("../src/lib/provider-browser");
+  expect(resolveProviderBrowserBackend(undefined)).toBe("native");
+  expect(resolveProviderBrowserBackend("browse")).toBe("browse");
+  expect(isBrowseMcpToolName("mcp__browse__execute")).toBe(true);
+  expect(isClaudeChromeToolName("mcp__browse__execute")).toBe(false);
+  for (const provider of ["claude-code", "codex"] as const) {
+    const instructions = buildBrowseBrowserInstructions(provider);
+    for (const rule of ["status", "session_new", "sharedSession", "session_adopt", "handoff()", "Continue", "Settings > Browser", "Do not substitute Lens"]) expect(instructions).toContain(rule);
+  }
+});
+
+test("the native connection keeps the provider Chrome instructions unchanged", async () => {
+  const { CLAUDE_STAVE_NATIVE_BROWSER_INSTRUCTIONS } = await import("../electron/providers/claude-browser-instructions");
+  const { buildClaudeSystemPrompt } = await import("../electron/providers/claude-system-prompt");
+  const { CODEX_STAVE_NATIVE_BROWSER_INSTRUCTIONS, buildCodexDeveloperInstructions } = await import("../electron/providers/codex-runtime-config");
+  const claude = (backend?: "native" | "browse") => buildClaudeSystemPrompt({ cwd: "/tmp/workspace", providerBrowserBackend: backend });
+  expect(claude("native")).toEqual(claude());
+  expect(JSON.stringify(claude())).toContain(JSON.stringify(CLAUDE_STAVE_NATIVE_BROWSER_INSTRUCTIONS).slice(1, -1));
+  expect(JSON.stringify(claude("browse"))).not.toContain(JSON.stringify(CLAUDE_STAVE_NATIVE_BROWSER_INSTRUCTIONS).slice(1, -1));
+  const codex = (backend?: "native" | "browse") => buildCodexDeveloperInstructions({ runtimeOptions: backend ? { providerBrowserBackend: backend } : undefined });
+  expect(codex("native")).toBe(codex());
+  expect(codex()).toContain(CODEX_STAVE_NATIVE_BROWSER_INSTRUCTIONS);
+  expect(codex("browse")).not.toContain(CODEX_STAVE_NATIVE_BROWSER_INSTRUCTIONS);
+});

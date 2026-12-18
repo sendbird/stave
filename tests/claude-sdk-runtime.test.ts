@@ -3296,3 +3296,22 @@ test("a rejected usage window becomes a terminal usage limit; a successful resul
   expect(resolveClaudeTurnStopReason({ message: { type: "result", is_error: false } as never, currentStopReason: rejected })).toBeUndefined();
   expect(resolveClaudeStreamTerminalStopReason({ abortRequested: true, currentStopReason: rejected })).toBe("user_abort");
 });
+
+test("browse replaces browser guidance and keeps native Chrome off", () => {
+  const common = { cwd: workspaceRoot, claudeExecutablePath: "", providerBrowserRequested: true };
+  expect(buildClaudeQueryOptions({ ...common, runtimeOptions: { providerBrowserBackend: "browse" } }).extraArgs).toEqual({ "no-chrome": null });
+  expect(buildClaudeQueryOptions(common).extraArgs).toEqual(buildClaudeQueryOptions({ ...common, runtimeOptions: { providerBrowserBackend: "native" } }).extraArgs);
+  expect(buildClaudeSystemPrompt({ cwd: workspaceRoot })).toEqual(buildClaudeSystemPrompt({ cwd: workspaceRoot, providerBrowserBackend: "native" }));
+  const browse = buildClaudeSystemPrompt({ cwd: workspaceRoot, providerBrowserBackend: "browse" }).join("\n");
+  expect(browse).toContain("mcp__browse__*");
+  expect(browse).not.toContain("mcp__claude-in-chrome__");
+});
+
+test("creates the browse server only on requested turns with an executable", async () => {
+  const { resolveBrowseClaudeServer } = await import("../electron/providers/browse-browser");
+  const args = { requested: true, backend: "browse", createServer: (command: string, env: Record<string, string>) => ({ type: "stdio", command, args: ["mcp"], env }), resolveExecutable: () => "/tmp/bin/browse" };
+  expect(resolveBrowseClaudeServer(args)).toEqual({ type: "stdio", command: "/tmp/bin/browse", args: ["mcp"], env: { OPENCODE_BROWSER_AUTO_UPDATE: "notify" } });
+  expect(resolveBrowseClaudeServer({ ...args, requested: false })).toBeUndefined();
+  expect(resolveBrowseClaudeServer({ ...args, backend: "native" })).toBeUndefined();
+  expect(resolveBrowseClaudeServer({ ...args, resolveExecutable: () => null })).toBeUndefined();
+});

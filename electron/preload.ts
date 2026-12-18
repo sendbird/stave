@@ -19,6 +19,7 @@ import { TarsBatchInputSchema, TarsBatchRecordSchema, TarsBatchRecordsSchema } f
 import { SubAgentWorktreeRemoveArgsSchema, SubAgentWorktreeRemoveResultSchema, WorkspaceCleanupRowSchema, WorkspaceCleanupListArgsSchema, WorkspaceCleanupRequestIdSchema, WorkspaceCleanupActArgsSchema, WorkspaceCleanupPolicySchema, WorkspaceCleanupListResultSchema, WorkspaceCleanupResultSchema, WorkspaceCleanupRunResultSchema, WorkspaceCleanupChangedSchema, WorkspaceCleanupTrashArgsSchema, WorkspaceCleanupTrashResultSchema, WorkspaceDiskUsageArgsSchema, WorkspaceDiskUsageReportSchema, WorkspaceTidyArgsSchema, WorkspaceTidyReportSchema, WorkspaceAutomaticTidyArgsSchema, WorkspaceAutomaticTidyResultSchema, type WorkspaceCleanupTrashArgs } from "../src/lib/workspace-cleanup-contract";
 import { TarsUndoActionInputSchema } from "../src/lib/tars/action-undo";
 import { TarsUndoActionResultSchema } from "../src/lib/tars/conversation";
+import { BrowseConnectionStatusSchema } from "../src/lib/browse-status";
 import type { McpAppViewDescribeResponse, McpAppViewRequestArgs, McpAppViewRequestResponse } from "../src/lib/mcp-app/mcp-app-bridge";
 import type { ScmReviewDiffArgs, ScmReviewFileDiffArgs } from "../src/lib/review/review-diff-contract";
 import type { ApprovalRuleDecider } from "../src/lib/approvals/approval-resolution";
@@ -2566,6 +2567,7 @@ contextBridge.exposeInMainWorld("api", {
     },
   },
   tooling: {
+    checkBrowseConnection: async () => BrowseConnectionStatusSchema.parse(await ipcRenderer.invoke("tooling:browse-status", {})),
     getStatus: (args: ToolingStatusRequest) =>
       ipcRenderer.invoke(
         "tooling:get-status",

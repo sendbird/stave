@@ -1,5 +1,6 @@
 import type { SharedMcpRuntimeEntry } from "../main/browser/shared-mcp-vault";
 import { selectSharedMcpServers } from "./shared-mcp-runtime";
+import { hasBrowseServer } from "./browse-browser";
 import { chmodSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { readFile } from "node:fs/promises";
@@ -370,6 +371,8 @@ export async function buildClaudeMcpSessionConfig(args: {
   claudeConfigDir?: string;
   sharedStateFilePath?: string | null;
   staveServers?: Record<string, McpServerConfig>;
+  /** Stave's browse server, added only when no configured server provides browse. */
+  browseServer?: McpServerConfig;
   sharedEntries?: readonly SharedMcpRuntimeEntry[];
   strict?: boolean;
   onDiagnostic?: (diagnostic: ClaudeMcpConfigDiagnostic) => void;
@@ -384,8 +387,12 @@ export async function buildClaudeMcpSessionConfig(args: {
   const staveServers = args.staveServers ?? {};
   const hasStaveServers = Object.keys(staveServers).length > 0;
   const sharedEntries = args.sharedEntries ?? [];
-  if (!sharedEntries.length && (args.strict || (!hasStaveServers && !args.sharedStateFilePath))) {
-    return { mcpServers: hasStaveServers ? { ...staveServers } : undefined };
+  const withBrowse = (servers: Record<string, McpServerConfig>) => {
+    const merged = args.browseServer && !hasBrowseServer(servers) ? { ...servers, browse: args.browseServer } : servers;
+    return Object.keys(merged).length ? merged : undefined;
+  };
+  if (!sharedEntries.length && (args.strict || (!hasStaveServers && !args.browseServer && !args.sharedStateFilePath))) {
+    return { mcpServers: withBrowse({ ...staveServers }) };
   }
 
   let readable = true;
@@ -399,10 +406,12 @@ export async function buildClaudeMcpSessionConfig(args: {
   const selection = selectSharedMcpServers(sharedEntries, readable ? configuredNames : null, args.cwd);
   const sharedServers = Object.fromEntries(selection.selected.map(({ name, config }) => [name, config]));
   if (args.strict) {
-    const mcpServers = { ...sharedServers, ...staveServers };
-    return { selection, mcpServers: Object.keys(mcpServers).length ? mcpServers : undefined };
+    return { selection, mcpServers: withBrowse({ ...sharedServers, ...staveServers }) };
   }
-  if (!hasStaveServers && !selection.selected.length) {
+  // An explicit server list replaces the file-backed catalog, so browse is
+  // added on top of the merged native servers, never on its own.
+  const addBrowse = Boolean(args.browseServer) && !hasBrowseServer({ ...sharedServers, ...servers, ...staveServers });
+  if (!hasStaveServers && !selection.selected.length && !addBrowse) {
     const sharesAny = [...sourcesByName.values()].some(
       (source) => source === "shared-user" || source === "shared-local",
     );
@@ -416,7 +425,7 @@ export async function buildClaudeMcpSessionConfig(args: {
     }
     servers[serverName] = config;
   }
-  return { selection, mcpServers: { ...sharedServers, ...servers } };
+  return { selection, mcpServers: withBrowse({ ...sharedServers, ...servers }) };
 }
 
 export async function resolveClaudeMcpServers(args: Parameters<typeof buildClaudeMcpSessionConfig>[0]) {

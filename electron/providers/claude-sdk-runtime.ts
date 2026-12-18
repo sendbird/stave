@@ -1,5 +1,6 @@
 import { loadSharedMcpRegistry, recordSharedMcpSession } from "./shared-mcp-runtime";
 import { createClaudeBackgroundTaskObserver } from "./claude-background-tasks";
+import { resolveBrowseClaudeServer } from "./browse-browser";
 import { runQuestionRequestId, RUN_QUESTION_WAIT_STOP_REASON } from "../../src/lib/agent-runs/persistent-question";
 import { currentProviderAccountId, providerAccountKey, providerAccountKeyMatchesTask } from "../provider-accounts/runtime-scope";
 import { currentClaudeGateway, validateClaudeGatewayModel } from "../provider-accounts/gateway-runtime";
@@ -488,6 +489,7 @@ async function resolveClaudeMcpServersForQuery(args: {
   claudeConfigDir?: string;
   unattendedAutomationAuthorizationToken?: string;
   includeSharedRegistry?: boolean;
+  browseServer?: McpServerConfig;
 }) {
   const staveServers = await resolveEmbeddedStaveLocalMcpServers({
     turnGrants: args.turnGrants,
@@ -505,6 +507,7 @@ async function resolveClaudeMcpServersForQuery(args: {
     claudeConfigDir,
     sharedStateFilePath: resolveSharedClaudeMcpStateFile({ claudeConfigDir }),
     staveServers,
+    browseServer: args.browseServer,
     sharedEntries: args.includeSharedRegistry ? await loadSharedMcpRegistry() : undefined,
     strict: args.runtimeOptions?.claudeStrictMcpConfig === true,
     onDiagnostic: logClaudeMcpConfigDiagnostic,
@@ -1218,7 +1221,7 @@ export function buildClaudeQueryOptions(args: {
       }
       return child;
     } } : {}),
-    extraArgs: args.providerBrowserRequested
+    extraArgs: args.providerBrowserRequested && args.runtimeOptions?.providerBrowserBackend !== "browse"
       ? { chrome: null }
       : { "no-chrome": null },
     ...(args.runtimeOptions?.model ? { model: args.runtimeOptions.model } : {}),
@@ -1293,7 +1296,9 @@ export function buildClaudeQueryOptions(args: {
             PostToolUse: [
               {
                 matcher: "^WebFetch$",
-                hooks: [claudeWebFetchAuthWallBrowserAttachedPostToolUseHook],
+                hooks: [args.runtimeOptions?.providerBrowserBackend === "browse"
+                  ? createClaudeWebFetchAuthWallPostToolUseHook("Stave: this fetch hit an authentication wall. Use the browse MCP tools with the signed-in session; do not replay writes or inspect credentials. If tools are missing, report browse is not installed or connected and point to Settings > Browser. Do not substitute Lens.")
+                  : claudeWebFetchAuthWallBrowserAttachedPostToolUseHook],
               },
             ],
           }
@@ -3138,34 +3143,6 @@ export async function streamClaudeWithSdk(
     requireCompactResumeSession(
       args.conversation?.input.content ?? args.prompt, existingSessionId,
     );
-    const resolvedMcpServers = secondaryReadOnly
-      ? { mcpServers: undefined, hasStaveLocalMcp: false, selection: undefined }
-      : await resolveClaudeMcpServersForQuery({
-          turnGrants: args.staveTurnGrants,
-          cwd: runtimeCwd,
-          claudeExecutablePath,
-          runtimeOptions: args.runtimeOptions,
-          claudeConfigDir: claudeRuntimeEnv.CLAUDE_CONFIG_DIR,
-          includeSharedRegistry: true,
-          unattendedAutomationAuthorizationToken:
-            args.unattendedAutomation?.authorizationToken,
-        });
-    const claudeSystemPrompt = buildClaudeSystemPrompt({
-      cwd: runtimeCwd,
-      baseSystemPrompt: args.runtimeOptions?.claudeSystemPrompt,
-      responseStylePrompt: args.runtimeOptions?.responseStylePrompt,
-      agentInstructions: args.runtimeOptions?.agentInstructions,
-      delegationBrief: args.runtimeOptions?.delegationBrief,
-      // Gates the Lens block: its tools only exist when the Stave local MCP
-      // is registered, so this must be resolved before the prompt is built.
-      hasStaveLocalMcp: resolvedMcpServers.hasStaveLocalMcp,
-      secondaryReadOnly,
-    });
-    const claudePermissionMode = resolveClaudePermissionMode({
-      runtimeValue: args.runtimeOptions?.claudePermissionMode,
-      envValue: process.env.STAVE_CLAUDE_PERMISSION_MODE?.trim(),
-      fallback: "acceptEdits",
-    });
     const providerBrowserRequested = shouldActivateProviderBrowser({
       prompt: args.prompt,
       secondaryReadOnly,
@@ -3177,6 +3154,39 @@ export async function streamClaudeWithSdk(
       autoFallbackDomains: parseProviderBrowserDomains(
         args.runtimeOptions?.providerBrowserAutoFallbackDomains,
       ),
+    });
+    const resolvedMcpServers = secondaryReadOnly
+      ? { mcpServers: undefined, hasStaveLocalMcp: false, selection: undefined }
+      : await resolveClaudeMcpServersForQuery({
+          turnGrants: args.staveTurnGrants,
+          cwd: runtimeCwd,
+          claudeExecutablePath,
+          runtimeOptions: args.runtimeOptions,
+          claudeConfigDir: claudeRuntimeEnv.CLAUDE_CONFIG_DIR,
+          includeSharedRegistry: true,
+          browseServer: resolveBrowseClaudeServer({
+            requested: providerBrowserRequested, backend: args.runtimeOptions?.providerBrowserBackend,
+            createServer: (command, env): McpServerConfig => ({ type: "stdio", command, args: ["mcp"], env }),
+          }),
+          unattendedAutomationAuthorizationToken:
+            args.unattendedAutomation?.authorizationToken,
+        });
+    const claudeSystemPrompt = buildClaudeSystemPrompt({
+      cwd: runtimeCwd,
+      baseSystemPrompt: args.runtimeOptions?.claudeSystemPrompt,
+      responseStylePrompt: args.runtimeOptions?.responseStylePrompt,
+      agentInstructions: args.runtimeOptions?.agentInstructions,
+      delegationBrief: args.runtimeOptions?.delegationBrief,
+      providerBrowserBackend: args.runtimeOptions?.providerBrowserBackend,
+      // Gates the Lens block: its tools only exist when the Stave local MCP
+      // is registered, so this must be resolved before the prompt is built.
+      hasStaveLocalMcp: resolvedMcpServers.hasStaveLocalMcp,
+      secondaryReadOnly,
+    });
+    const claudePermissionMode = resolveClaudePermissionMode({
+      runtimeValue: args.runtimeOptions?.claudePermissionMode,
+      envValue: process.env.STAVE_CLAUDE_PERMISSION_MODE?.trim(),
+      fallback: "acceptEdits",
     });
     let activeSessionId: string | undefined;
     let reportedWriteLoss = false;
