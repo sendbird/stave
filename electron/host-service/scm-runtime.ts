@@ -1005,7 +1005,12 @@ function resolveGraphRevisionArgs(
   if (scope === "all") {
     // Only the refs the graph can label. `--all` would also follow hidden refs
     // such as Stave's `refs/stave/*` snapshots, prefetch refs, notes and stash.
-    return { ok: true, revisions: ["--branches", "--remotes", "--tags", "HEAD"] };
+    // HEAD keeps a detached checkout visible; `--ignore-missing` drops it when
+    // it is unborn (a new repository or an orphan branch) instead of failing.
+    return {
+      ok: true,
+      revisions: ["--ignore-missing", "--branches", "--remotes", "--tags", "HEAD"],
+    };
   }
   if (scope === "current") {
     return { ok: true, revisions: ["HEAD"] };
