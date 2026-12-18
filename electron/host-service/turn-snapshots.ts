@@ -135,7 +135,11 @@ async function workingTreeWithPrivateIndex(cwd: string): Promise<string | null> 
   const index = (await git(cwd, ["rev-parse", "--path-format=absolute", "--git-path", "stave/turn-snapshot-index"])).trim();
   await mkdir(path.dirname(index), { recursive: true });
   const env = { GIT_INDEX_FILE: index };
-  const excludes = [`:(exclude,literal)${EXCLUDED_ROOT}`];
+  // `add -A` already skips an ignored directory, and naming an ignored path in
+  // an exclude pathspec makes git fail the whole add, so only exclude the
+  // nested worktrees when the repository does not ignore them itself.
+  const ignored = (await run(cwd, ["check-ignore", "-q", "--", EXCLUDED_ROOT])).code === 0;
+  const excludes = ignored ? [] : [`:(exclude,literal)${EXCLUDED_ROOT}`];
   for (let attempt = 0; ; attempt++) {
     const added = await run(cwd, [...ADD_CONFIG, `--attr-source=${EMPTY_TREE}`, "add", "-A", "--", ".", ...excludes], { env });
     if (added.code === 0) break;

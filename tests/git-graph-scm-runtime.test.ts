@@ -1,4 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import {
   buildCheckoutScmBranchArgs,
   getScmCommitDetails,
@@ -210,6 +214,64 @@ describe("getScmGraph", () => {
       main: "/tmp/project",
     });
     expect(result.worktreePathsAvailable).toBe(true);
+  });
+
+  test("walks only labelled refs for the default all scope", async () => {
+    const { calls, runCommand } = createRunner(graphCommandResponse);
+
+    await getScmGraph({ cwd: "/tmp/project", limit: 1 }, { runCommand });
+
+    const logArgs =
+      calls.find((call) => call.commandArgs[0] === "log")?.commandArgs ?? [];
+    expect(logArgs).toEqual(
+      expect.arrayContaining([
+        "--ignore-missing",
+        "--branches",
+        "--remotes",
+        "--tags",
+        "HEAD",
+      ]),
+    );
+    expect(logArgs).not.toContain("--all");
+  });
+
+  test("loads other branches while HEAD is unborn and hides refs/stave", async () => {
+    const cwd = mkdtempSync(path.join(tmpdir(), "stave-graph-unborn-"));
+    const git = (...args: string[]) =>
+      execFileSync(
+        "git",
+        [
+          "-c",
+          "user.name=Fixture",
+          "-c",
+          "user.email=fixture@example.invalid",
+          ...args,
+        ],
+        { cwd, encoding: "utf8" },
+      ).trim();
+    try {
+      git("init", "-q", "-b", "main");
+      git("commit", "-q", "--allow-empty", "-m", "test: main");
+      const snapshot = git(
+        "commit-tree",
+        git("write-tree"),
+        "-p",
+        "HEAD",
+        "-m",
+        "Turn file state",
+      );
+      git("update-ref", "refs/stave/turns/task/turn", snapshot);
+      git("switch", "-q", "--orphan", "draft");
+
+      const result = await getScmGraph({ cwd, limit: 10 });
+
+      expect(result.ok).toBe(true);
+      expect(result.commits.map((commit) => commit.subject)).toEqual([
+        "test: main",
+      ]);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
   });
 
   test("skips mutable repository state when loading another history page", async () => {
