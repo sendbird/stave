@@ -185,9 +185,15 @@ export const markdownStyles = stylex.create({
   listUnordered: { listStyleType: "disc" },
   listOrdered: { listStyleType: "decimal" },
   listItem: {
+    // Tight lists put text directly in the item, without a wrapping paragraph.
+    overflowWrap: "anywhere",
     "::marker": { color: vars["--aui-color-text-muted"] },
     [LI_PARAGRAPH_MARGIN]: "0px",
     marginBlock: vars["--aui-space-4"],
+  },
+  image: {
+    maxWidth: "100%",
+    height: "auto",
   },
   inlineCode: {
     marginInline: vars["--aui-space-2"],
@@ -292,6 +298,9 @@ export const markdownStyles = stylex.create({
 
   // Root body
   body: {
+    // Chromium can measure a word with an "fi" ligature, then paint it wider
+    // when an emergency line break splits the pair in a URL or identifier.
+    fontVariantLigatures: "no-common-ligatures",
     minWidth: 0,
     maxWidth: "100%",
   },

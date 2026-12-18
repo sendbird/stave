@@ -307,7 +307,12 @@ const styles = stylex.create({
     margin: 0,
     overflowWrap: "anywhere",
   },
-  fields: { display: "grid", gap: vars["--aui-space-12"], minInlineSize: 0 },
+  fields: {
+    display: "grid",
+    gap: vars["--aui-space-12"],
+    minInlineSize: 0,
+    overflowWrap: "anywhere",
+  },
   interaction: {
     display: "grid",
     gap: vars["--aui-space-12"],

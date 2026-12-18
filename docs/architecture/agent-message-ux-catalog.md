@@ -5,6 +5,24 @@ provider events to persisted message parts, rendered surfaces, and task-level
 state so future provider or AI Elements changes can be checked against one
 reference.
 
+## Message width gallery
+
+Run `bun run dev` and open the [message gallery](http://localhost:5173/?stavePreview=message-gallery).
+It renders one synthetic message at a time through the task chat's `ChatPanel`.
+Search by case name or part identifier, change the panel width, font, language,
+density or theme, and expand a trace or appendix. The URL retains the selected
+case and settings. The width readout reflects the space available to the panel.
+
+The overflow reading checks the transcript and visible text containers. Wide
+tables can use the gutters. Code, formulas and other scroll regions keep their
+own scrollbars. The preview uses synthetic requests and does not send answers.
+
+Add new cases in [the gallery fixtures](../../src/dev/message-gallery/fixtures.ts).
+The sample map requires every `MessagePartType`. The Chromium regression in
+[transcript-width.e2e.ts](../../tests/e2e/transcript-width.e2e.ts) visits every
+case at narrow and wide widths, including expanded history and appendices.
+Run it with `bun run test:ui-layout --grep "message gallery"`.
+
 ## Current Preview
 
 Open the dev-only [Agent trace Preview](http://localhost:5173/?stavePreview=agent-messages)

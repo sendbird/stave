@@ -146,7 +146,11 @@ export function MathBlock({ tex, source }: { tex: string; source: ReactNode }) {
 
 const styles = stylex.create({
   inline: {
-    // KaTeX sets its own size relative to the line; keep it on the text line.
+    // Keep the formula together and scroll only the formula if it cannot fit.
+    display: "inline-block",
+    maxInlineSize: "100%",
+    overflowX: "auto",
+    verticalAlign: "middle",
     whiteSpace: "nowrap",
   },
   inlineSource: {

@@ -23,6 +23,9 @@ export const messageStyles = stylex.create({
   // for the concrete background/border property, so stylesheet order never
   // decides the winner.
   content: {
+    // Field labels, notices and attachment names can break inside a ligature
+    // just like Markdown identifiers. Keep measured and painted widths equal.
+    fontVariantLigatures: "no-common-ligatures",
     display: "flex",
     minWidth: 0,
     maxWidth: "100%",
@@ -142,5 +145,10 @@ export const messageStyles = stylex.create({
     minWidth: 0,
     gap: vars["--aui-space-8"],
   },
-  codeLanguage: { flexShrink: 0 },
+  codeLanguage: {
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
 });

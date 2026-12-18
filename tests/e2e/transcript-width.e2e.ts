@@ -193,6 +193,65 @@ test.describe("transcript width", () => {
     });
   }
 
+  for (const scenario of [
+    { width: 390, lang: "ko", dark: true, density: "compact" },
+    { width: 1440, lang: "en", dark: false, density: "regular" },
+  ] as const) {
+    test(`tight lists, code headers, images and inline math stay inside the reply at ${scenario.width}px`, async ({ page }) => {
+      const token = "exportAccountIdentifier".repeat(16);
+      const language = "customLanguage".repeat(16);
+      await page.route("**/wide-chart.svg", (route) => route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="180"></svg>',
+      }));
+      await seedTask(page, {
+        ...scenario,
+        reply: [
+          `- ${"longIdentifier".repeat(30)}`,
+          `- **${token}**`,
+          `- [ ] ${token}`,
+          "",
+          "1. Code",
+          "   ```" + language,
+          "   " + token,
+          "   ```",
+          "",
+          "![chart](/wide-chart.svg)",
+          "",
+          `Formula $${"x+".repeat(60)}y$.`,
+        ].join("\n"),
+      });
+      await openTask(page, scenario.width);
+      const reply = page.locator('[data-message-id="a1"]');
+      const math = reply.locator('[data-math="inline"]');
+      await expect(math).toBeVisible();
+      const chart = reply.getByRole("img", { name: "chart" });
+      await chart.evaluate((image: HTMLImageElement) => image.decode());
+      await page.evaluate(() => document.fonts.ready);
+      // A line break in the middle of "fi" must not leave a partial ligature
+      // protruding past the item's own edge, even inside the transcript gutter.
+      const items = reply.locator("ul > li");
+      await expect(items).toHaveCount(3);
+      const excess = await items.evaluateAll((rows) => rows.map((row) => row.scrollWidth - row.clientWidth));
+      expect.soft(Math.max(...excess)).toBeLessThanOrEqual(1);
+      const block = reply.locator("[data-code-block]");
+      const label = (await block.getByText(language, { exact: true }).boundingBox())!;
+      const copy = (await block.getByRole("button").boundingBox())!;
+      expect.soft(label.x + label.width).toBeLessThanOrEqual(copy.x + 1);
+      const image = (await chart.boundingBox())!;
+      expect.soft(image.width).toBeLessThanOrEqual((await reply.boundingBox())!.width);
+      expect.soft(Math.abs(image.height - image.width / 10)).toBeLessThan(1);
+      for (const region of [math, block.locator("pre")]) {
+        const offset = await region.evaluate((element) => {
+          element.scrollLeft = element.scrollWidth;
+          return element.scrollLeft;
+        });
+        expect.soft(offset).toBeGreaterThan(0);
+      }
+      expect(await reply.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+    });
+  }
+
   test("a wide table's row filter sits on the table's own edge, inside the breakout", async ({ page }) => {
     const header = "| Account | Currency | Invoices | Last written invoice | Duration | Result | Owner | Notes |";
     const rows = Array.from({ length: 12 }, (_, index) =>
@@ -394,3 +453,66 @@ test.describe("transcript width", () => {
     }
   });
 });
+
+for (const settings of [
+  "width=320&font=24&lang=ko&density=compact&theme=dark",
+  "width=390&font=16&lang=en&density=regular&theme=light",
+  "width=1260&font=16&lang=en&density=regular&theme=light",
+]) {
+  test(`message gallery contains every case before and after disclosure · ${settings}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(`/?stavePreview=message-gallery&${settings}`);
+    await expect(page.locator("[data-overflow]")).toBeVisible({ timeout: 45_000 });
+    const ids = await page.locator("[data-case]").evaluateAll((buttons) => buttons.map((button) => button.getAttribute("data-case")!));
+    expect(ids).toEqual(expect.arrayContaining(["markdown", "user", "files", "context", "rich", "views", "question", "trace", "stream"]));
+    const failures: string[] = [];
+    for (const id of ids) {
+      await page.locator(`[data-case="${id}"]`).click();
+      const row = page.locator(`[data-message-id="${id}"]`);
+      await expect(row).toBeVisible();
+      if (id === "rich") {
+        await expect(row.locator("[data-mermaid-error]")).toBeVisible({ timeout: 20_000 });
+        await expect(row.locator('[data-testid="mermaid-diagram"]')).toBeVisible();
+      }
+      if (id === "views") await expect(row.locator("[data-structured-view]")).toHaveCount(6);
+      if (id === "files" || id === "image") {
+        const image = row.locator("img").first();
+        await image.evaluate((image: HTMLImageElement) => image.decode());
+        expect(await image.evaluate((image) => image.clientWidth - image.parentElement!.clientWidth)).toBeLessThanOrEqual(1);
+      }
+      const errors = await row.evaluate(async (element) => {
+        await document.fonts.ready;
+        const errors: string[] = [];
+        const scroller = element.closest<HTMLElement>("[data-transcript-scroller]")!;
+        async function check() {
+          await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+          const excess = scroller.scrollWidth - scroller.clientWidth;
+          if (excess > 1) errors.push(`transcript +${excess}px`);
+          const measured = document.querySelector("output[data-overflow]")?.getAttribute("data-overflow");
+          if (measured == null || Number(measured) > 1) errors.push(`message +${measured}px`);
+        }
+        await check();
+        const disclosures = element.querySelectorAll<HTMLElement>('button[data-trace-anchor="header"][aria-expanded="false"], details:not([open]) > summary');
+        if (disclosures.length) {
+          disclosures.forEach((button) => button.click());
+          await check();
+        }
+        return [...new Set(errors)];
+      });
+      if (errors.length) failures.push(`${id}: ${errors.join(", ")}`);
+    }
+    expect(failures).toEqual([]);
+    // A wide sibling must still be detected when a legitimate table breakout exists.
+    await page.locator('[data-case="markdown"]').click();
+    const paragraph = page.locator('[data-message-id="markdown"] p').first();
+    await paragraph.evaluate((node) => {
+      const child = document.createElement("span");
+      child.style.display = "inline-block";
+      child.style.width = "2000px";
+      node.append(child);
+    });
+    await expect.poll(async () => Number(await page.locator("output[data-overflow]").getAttribute("data-overflow"))).toBeGreaterThan(0);
+  });
+}
