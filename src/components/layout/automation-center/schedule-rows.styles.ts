@@ -7,12 +7,25 @@ const accent = (percent: number) =>
 
 /** One Schedules row: a select target plus its own Run now / Pause actions. */
 export const scheduleRowStyles = stylex.create({
-  list: { display: "grid", gap: vars["--aui-space-8"], listStyle: "none", margin: 0, padding: 0 },
+  /**
+   * One shrinkable track: an implicit `auto` column sizes to the rows'
+   * min-content, so a long nowrap name or meta line widened the list past the
+   * master column and gave it a horizontal scrollbar.
+   */
+  list: {
+    display: "grid",
+    gap: vars["--aui-space-8"],
+    gridTemplateColumns: "minmax(0, 1fr)",
+    listStyle: "none",
+    margin: 0,
+    padding: 0,
+  },
   /** The last result: its state mark centered on the single-line label. */
   result: {
     alignItems: "center",
     columnGap: vars["--aui-space-4"],
     display: "inline-flex",
+    maxInlineSize: "100%",
     minInlineSize: 0,
   },
   row: {
@@ -25,6 +38,7 @@ export const scheduleRowStyles = stylex.create({
     flexDirection: "column",
     alignItems: "stretch",
     gap: 0,
+    minInlineSize: 0,
   },
   rowActive: { backgroundColor: accent(8), borderColor: accent(50) },
   select: {
@@ -71,7 +85,13 @@ export const scheduleRowStyles = stylex.create({
     minInlineSize: 0,
     rowGap: 2,
   },
-  metaText: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  metaText: {
+    maxInlineSize: "100%",
+    minInlineSize: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
   actions: {
     display: "flex",
     gap: vars["--aui-space-4"],
